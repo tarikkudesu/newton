@@ -162,7 +162,9 @@ impl App {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    test();
+    test0();
+    test1();
+
     // env_logger::init();
 
     // let sdl_context = sdl3::init()?;

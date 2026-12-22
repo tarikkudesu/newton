@@ -36,10 +36,13 @@ pub fn get_index(step: usize, offset: usize, n: usize) -> Vec<usize> {
     (0..n).map(|i| i * step + offset).collect::<Vec<_>>()
 }
 
-pub fn test() {
-    let mut mask = get_index(3, 0, 11);
-    mask.append(&mut get_index(3, 33, 11));
-    mask.append(&mut get_index(0, 0, 10));
+pub fn test0() {
+    let mut mask = get_index(2, 0, 32);
+    println!("{mask:#?}");
+}
+pub fn test1() {
+    let mut mask = get_index(2, 1, 32);
+
     println!("{mask:#?}");
 }
 pub struct Modelx32 {
@@ -53,8 +56,10 @@ pub struct Modelx32 {
     fragment_shader: [String; 32],
     filled_models: [bool; 32],
     vertices: [Vec<Vec3f32x32>; 32],
-    indecies: [Vec<u32x32>; 32],
     tex_coords: [Vec<(f32x32, f32x32)>; 32],
+    vertex_count: usize, // this is the same as the tex_coord_count
+    indecies: [Vec<u32x32>; 32],
+    index_count: usize,
 }
 
 impl Modelx32 {
@@ -107,6 +112,8 @@ impl Modelx32 {
             fragment_shader: fs_shaders,
             filled_models: [false; 32],
             vertices,
+            vertex_count: 0,
+            index_count: 0,
             indecies,
             tex_coords,
         }
@@ -134,26 +141,136 @@ impl Modelx32 {
             );
             let mut vertices = Vec::with_capacity((scene.models[0].vertices().len() + 31) / 32);
             let mut tex_coords = Vec::with_capacity((scene.models[0].vertices().len() + 31) / 32);
-            let mut vertex_tex_coord: Vec<_> = (scene.models[0]
+            let mut vertex_arr: Vec<_> = (scene.models[0]
                 .vertices()
                 .iter()
                 .map(|v| [v.position.x, v.position.y, v.position.z]))
             .collect();
 
-            for i in 0..(vertex_tex_coord.len() / 32) {
-                let v_arr = &vertex_tex_coord.as_slice()[(i * 32)..((i + 1) * 32)];
+            for i in 0..(vertex_arr.len() / 32) {
+                let v_arr = &vertex_arr.as_slice()[(i * 32)..((i + 1) * 32)];
                 let v_arr: &[f32] = cast_slice(v_arr);
                 let c0 = f32x32::from_slice(&v_arr[0..32]);
                 let c1 = f32x32::from_slice(&v_arr[32..64]);
                 let c2 = f32x32::from_slice(&v_arr[64..96]);
-                let mut mask = get_index(3, 0, 11);
-                mask.append(&mut get_index(3, 33, 11));
-                mask.append(&mut get_index(0, 0, 10));
-                println!("{mask:#?}");
-                // let x0 = simd_swizzle!(c0, c1, );
+
+                let x0 = simd_swizzle!(
+                    c0,
+                    c1,
+                    [
+                        0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57,
+                        60, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    ]
+                );
+                let x = simd_swizzle!(
+                    x0,
+                    c2,
+                    [
+                        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                        21, 34, 37, 40, 43, 46, 49, 52, 55, 58, 61,
+                    ]
+                );
+                let y0 = simd_swizzle!(
+                    c0,
+                    c1,
+                    [
+                        1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 49, 52, 55,
+                        58, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    ]
+                );
+                let y = simd_swizzle!(
+                    y0,
+                    c2,
+                    [
+                        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                        32, 35, 38, 41, 44, 47, 50, 53, 56, 59, 62,
+                    ]
+                );
+
+                let z0 = simd_swizzle!(
+                    c0,
+                    c1,
+                    [
+                        2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38, 41, 44, 47, 50, 53, 56,
+                        59, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    ]
+                );
+                let z = simd_swizzle!(
+                    z0,
+                    c2,
+                    [
+                        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                        33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63,
+                    ]
+                );
+                vertices.push(Vec3f32x32::new(x, y, z));
             }
+            let mut x = Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
+            let mut y = Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
+            let mut z = Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
+
+            for i in ((vertex_arr.len() / 32) * 32)..vertex_arr.len() {
+                x.push(vertex_arr[i][0]);
+                y.push(vertex_arr[i][1]);
+                z.push(vertex_arr[i][2]);
+            }
+
+            vertices.push(Vec3f32x32::new(
+                f32x32::load_or_default(x.as_slice()),
+                f32x32::load_or_default(y.as_slice()),
+                f32x32::load_or_default(z.as_slice()),
+            ));
+
+            let mut tex_coord_arr: Vec<_> = (scene.models[0]
+                .vertices()
+                .iter()
+                .map(|v| [v.tex_coords.x, v.tex_coords.y]))
+            .collect();
+
+            for i in 0..(tex_coord_arr.len() / 32) {
+                let uv_arr = &tex_coord_arr.as_slice()[(i * 32)..((i + 1) * 32)];
+                let uv_arr: &[f32] = cast_slice(uv_arr);
+
+                let c0 = f32x32::from_slice(&uv_arr[0..32]);
+                let c1 = f32x32::from_slice(&uv_arr[32..64]);
+
+                let x = simd_swizzle!(
+                    c0,
+                    c1,
+                    [
+                        0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38,
+                        40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62,
+                    ]
+                );
+                let y = simd_swizzle!(
+                    c0,
+                    c1,
+                    [
+                        1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39,
+                        41, 43, 45, 47, 49, 51, 53, 55, 57, 59, 61, 63,
+                    ]
+                );
+
+                tex_coords.push((x, y));
+            }
+            let mut x =
+                Vec::with_capacity(tex_coord_arr.len() - ((tex_coord_arr.len() / 32) * 32) + 1);
+            let mut y =
+                Vec::with_capacity(tex_coord_arr.len() - ((tex_coord_arr.len() / 32) * 32) + 1);
+
+            for i in ((tex_coord_arr.len() / 32) * 32)..tex_coord_arr.len() {
+                x.push(tex_coord_arr[i][0]);
+                y.push(tex_coord_arr[i][1]);
+            }
+
+            tex_coords.push((
+                f32x32::load_or_default(&x.as_slice()),
+                f32x32::load_or_default(&y.as_slice()),
+            ));
+
             self.vertices[index as usize] = vertices;
             self.tex_coords[index as usize] = tex_coords;
+            self.vertex_count = vertex_arr.len();
         }
 
         index
