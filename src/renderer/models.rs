@@ -57,9 +57,9 @@ pub struct Modelx32 {
     filled_models: [bool; 32],
     vertices: [Vec<Vec3f32x32>; 32],
     tex_coords: [Vec<(f32x32, f32x32)>; 32],
-    vertex_count: usize, // this is the same as the tex_coord_count
+    vertex_count: [usize; 32], // this is the same as the tex_coord_count
     indecies: [Vec<u32x32>; 32],
-    index_count: usize,
+    index_count: [usize; 32],
 }
 
 impl Modelx32 {
@@ -112,8 +112,8 @@ impl Modelx32 {
             fragment_shader: fs_shaders,
             filled_models: [false; 32],
             vertices,
-            vertex_count: 0,
-            index_count: 0,
+            vertex_count: [0; 32],
+            index_count: [0; 32],
             indecies,
             tex_coords,
         }
@@ -205,21 +205,26 @@ impl Modelx32 {
                 );
                 vertices.push(Vec3f32x32::new(x, y, z));
             }
-            let mut x = Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
-            let mut y = Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
-            let mut z = Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
+            if vertex_arr.len() % 32 != 0 {
+                let mut x =
+                    Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
+                let mut y =
+                    Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
+                let mut z =
+                    Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
 
-            for i in ((vertex_arr.len() / 32) * 32)..vertex_arr.len() {
-                x.push(vertex_arr[i][0]);
-                y.push(vertex_arr[i][1]);
-                z.push(vertex_arr[i][2]);
+                for i in ((vertex_arr.len() / 32) * 32)..vertex_arr.len() {
+                    x.push(vertex_arr[i][0]);
+                    y.push(vertex_arr[i][1]);
+                    z.push(vertex_arr[i][2]);
+                }
+
+                vertices.push(Vec3f32x32::new(
+                    f32x32::load_or_default(x.as_slice()),
+                    f32x32::load_or_default(y.as_slice()),
+                    f32x32::load_or_default(z.as_slice()),
+                ));
             }
-
-            vertices.push(Vec3f32x32::new(
-                f32x32::load_or_default(x.as_slice()),
-                f32x32::load_or_default(y.as_slice()),
-                f32x32::load_or_default(z.as_slice()),
-            ));
 
             let mut tex_coord_arr: Vec<_> = (scene.models[0]
                 .vertices()
@@ -253,24 +258,39 @@ impl Modelx32 {
 
                 tex_coords.push((x, y));
             }
-            let mut x =
-                Vec::with_capacity(tex_coord_arr.len() - ((tex_coord_arr.len() / 32) * 32) + 1);
-            let mut y =
-                Vec::with_capacity(tex_coord_arr.len() - ((tex_coord_arr.len() / 32) * 32) + 1);
+            if tex_coord_arr.len() % 32 != 0 {
+                let mut x =
+                    Vec::with_capacity(tex_coord_arr.len() - ((tex_coord_arr.len() / 32) * 32) + 1);
+                let mut y =
+                    Vec::with_capacity(tex_coord_arr.len() - ((tex_coord_arr.len() / 32) * 32) + 1);
 
-            for i in ((tex_coord_arr.len() / 32) * 32)..tex_coord_arr.len() {
-                x.push(tex_coord_arr[i][0]);
-                y.push(tex_coord_arr[i][1]);
+                for i in ((tex_coord_arr.len() / 32) * 32)..tex_coord_arr.len() {
+                    x.push(tex_coord_arr[i][0]);
+                    y.push(tex_coord_arr[i][1]);
+                }
+
+                tex_coords.push((
+                    f32x32::load_or_default(&x.as_slice()),
+                    f32x32::load_or_default(&y.as_slice()),
+                ));
             }
 
-            tex_coords.push((
-                f32x32::load_or_default(&x.as_slice()),
-                f32x32::load_or_default(&y.as_slice()),
-            ));
+            if let Some(indecies) = scene.models[0].indices() {
+                let mut inx = Vec::with_capacity((indecies.len() + 31) / 32);
+                for i in 0..(indecies.len() / 32) {
+                    let slice = &indecies.as_slice()[(i * 32)..((i + 1) * 32)];
+                    inx.push(u32x32::from_slice(slice));
+                }
+                if indecies.len() % 32 != 0 {
+                    let slice = &indecies.as_slice()[(indecies.len() / 32)..indecies.len()];
+                    inx.push(u32x32::load_or_default(slice));
+                }
+                self.indecies[index as usize] = inx;
+            }
 
             self.vertices[index as usize] = vertices;
             self.tex_coords[index as usize] = tex_coords;
-            self.vertex_count = vertex_arr.len();
+            self.vertex_count[index as usize] = vertex_arr.len();
         }
 
         index
