@@ -1,7 +1,8 @@
 use crate::renderer::{init::App, models::TextureFormat::Rgb};
 use bytemuck::cast_slice;
+use sdl3::mouse::SystemCursor::No;
 use std::simd::prelude::*;
-use wgpu::RenderPipelineDescriptor;
+use wgpu::{BindGroup, Buffer, RenderPipelineDescriptor};
 use SIMD_GameDeve_Math_Lib::*;
 #[derive(Debug, Clone, Copy)]
 pub enum TextureFormat {
@@ -51,29 +52,31 @@ pub struct Modelx32 {
     scal: Vec3f32x32,
     texture: [Texture; 32],
     model_mat4: Mat4f32x32,
-    pipline_id: [RenderPipelineDescriptor<'static>; 32],
+    // pipline_id: [RenderPipelineDescriptor<'static>; 32],
     vertex_shader: [String; 32],
     fragment_shader: [String; 32],
     filled_models: [bool; 32],
     vertices: [Vec<Vec3f32x32>; 32],
     tex_coords: [Vec<(f32x32, f32x32)>; 32],
-    vertex_count: [usize; 32], // this is the same as the tex_coord_count
+    vertex_count: [u32; 32], // this is the same as the tex_coord_count
     indecies: [Vec<u32x32>; 32],
     index_count: [usize; 32],
+    vertex_buf: [Option<wgpu::Buffer>; 32],
+    bind_group: [Option<BindGroup>; 32],
 }
 
 impl Modelx32 {
-    pub fn new(renderer: App) -> Modelx32 {
+    pub fn new(renderer: &App) -> Modelx32 {
         let textures: Vec<Texture> = (0..32).map(|_| Texture::new_empty()).collect();
         let textures: [Texture; 32] = textures
             .try_into()
             .expect("textures must be with 32 elements size");
-        let pipline_descriptors: Vec<RenderPipelineDescriptor> = (0..32)
-            .map(|_| renderer.default_pipline_descriptor.clone())
-            .collect();
-        let pipline_descriptors = pipline_descriptors
-            .try_into()
-            .expect("pipline_descriptors must be 32 elements in size");
+        // let pipline_descriptors: Vec<RenderPipelineDescriptor> = (0..32)
+        //     .map(|_| renderer.default_pipline_descriptor.clone())
+        //     .collect();
+        // let pipline_descriptors = pipline_descriptors
+        //     .try_into()
+        //     .expect("pipline_descriptors must be 32 elements in size");
         let vs_shaders: Vec<String> = (0..32)
             .map(|_| renderer.default_vs_shader.clone())
             .collect();
@@ -100,6 +103,14 @@ impl Modelx32 {
         let tex_coords: [Vec<(f32x32, f32x32)>; 32] = tex_coords
             .try_into()
             .expect("textures must be with 32 elements size");
+        let vec_buf: Vec<Option<Buffer>> = (0..32).map(|_| None).collect();
+        let vec_buf: [Option<Buffer>; 32] = vec_buf
+            .try_into()
+            .expect("textures must be with 32 elements size");
+        let bind_group: Vec<Option<BindGroup>> = (0..32).map(|_| None).collect();
+        let bind_group: [Option<BindGroup>; 32] = bind_group
+            .try_into()
+            .expect("textures must be with 32 elements size");
 
         Modelx32 {
             positions: Vec3f32x32::new_one(f32x32::splat(0.0)),
@@ -107,7 +118,7 @@ impl Modelx32 {
             scal: Vec3f32x32::new_one(f32x32::splat(1.0)),
             texture: textures,
             model_mat4: Mat4f32x32::identity(),
-            pipline_id: pipline_descriptors,
+            // pipline_id: pipline_descriptors,
             vertex_shader: vs_shaders,
             fragment_shader: fs_shaders,
             filled_models: [false; 32],
@@ -116,10 +127,29 @@ impl Modelx32 {
             index_count: [0; 32],
             indecies,
             tex_coords,
+            vertex_buf: vec_buf,
+            bind_group,
         }
     }
 
-    pub fn load_one_model(&mut self, path: &str) -> u8 {
+    pub fn draw(&self, app: &mut App, index: u8) {
+        app.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .set_bind_group(
+                0,
+                self.bind_group[index as usize]
+                    .as_ref()
+                    .expect("expected the bind group"),
+                &[],
+            );
+        app.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .draw(0..self.vertex_count[index as usize], 0..1);
+    }
+
+    pub fn load_one_model(&mut self, app: &App, path: &str) -> u8 {
         let mut index = 255;
         for i in 0..32 {
             if !self.filled_models[i] {
@@ -132,7 +162,8 @@ impl Modelx32 {
             return 255; // no place was found;
         }
         let scenes = easy_gltf::load(path).expect("Failed to load glTF");
-        for scene in scenes {
+        {
+            let scene = &scenes[0];
             println!(
                 "Cameras: #{}  Lights: #{}  Models: #{}",
                 scene.cameras.len(),
@@ -141,7 +172,7 @@ impl Modelx32 {
             );
             let mut vertices = Vec::with_capacity((scene.models[0].vertices().len() + 31) / 32);
             let mut tex_coords = Vec::with_capacity((scene.models[0].vertices().len() + 31) / 32);
-            let mut vertex_arr: Vec<_> = (scene.models[0]
+            let vertex_arr: Vec<_> = (scene.models[0]
                 .vertices()
                 .iter()
                 .map(|v| [v.position.x, v.position.y, v.position.z]))
@@ -226,7 +257,7 @@ impl Modelx32 {
                 ));
             }
 
-            let mut tex_coord_arr: Vec<_> = (scene.models[0]
+            let tex_coord_arr: Vec<_> = (scene.models[0]
                 .vertices()
                 .iter()
                 .map(|v| [v.tex_coords.x, v.tex_coords.y]))
@@ -286,13 +317,54 @@ impl Modelx32 {
                     inx.push(u32x32::load_or_default(slice));
                 }
                 self.indecies[index as usize] = inx;
+                self.index_count[index as usize] = indecies.len();
             }
+
+            let texture = scene.models[0]
+                .material()
+                .pbr
+                .base_color_texture
+                .clone()
+                .expect("need a base texture");
 
             self.vertices[index as usize] = vertices;
             self.tex_coords[index as usize] = tex_coords;
-            self.vertex_count[index as usize] = vertex_arr.len();
-        }
+            self.vertex_count[index as usize] = vertex_arr.len() as u32;
 
+            self.texture[index as usize].load(&texture, texture.width(), texture.height(), Rgb);
+
+            self.vertex_buf[index as usize] =
+                Some(app.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(&format!("Vertex buffer for : {}", path)),
+                    size: self.vertices[index as usize].len() as u64 * 4 * 3 * 32,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            app.queue.write_buffer(
+                self.vertex_buf[index as usize]
+                    .as_ref()
+                    .expect("vertex buffer for the 3d model must be allocated"),
+                0,
+                cast_slice(&self.vertices[index as usize]),
+            );
+            self.bind_group[index as usize] = Some(
+                app.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some(&format!("bing group for : {}", path)),
+                    layout: &app.pipline.get_bind_group_layout(0),
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.vertex_buf[index as usize]
+                                .as_ref()
+                                .expect("the vertex buffer must be allocated"),
+                            offset: 0,
+                            size: None,
+                        }),
+                    }],
+                }),
+            );
+        }
+        self.filled_models[index as usize] = true;
         index
     }
 }

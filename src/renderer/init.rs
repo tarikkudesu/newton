@@ -4,89 +4,170 @@ use crate::renderer::models::*;
 use log::{error, warn};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sdl3::keyboard::Keycode;
+use sdl3::mouse::SystemCursor::No;
 use sdl3::video::Window;
 use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
-use wgpu::{CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace, SurfaceTargetUnsafe};
-pub struct App {
-    surface: wgpu::Surface<'static>,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+use std::sync::Arc;
+use wgpu::{
+    CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace, SurfaceTargetUnsafe, TextureView,
+};
+pub struct App<'a> {
+    pub render_pass: Option<wgpu::RenderPass<'a>>,
+    surface: wgpu::Surface<'a>,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     window: Window,
-    piplines: HashMap<wgpu::RenderPipelineDescriptor<'static>, wgpu::RenderPipeline>,
-    pub default_pipline_descriptor: wgpu::RenderPipelineDescriptor<'static>,
+    pub pipline: wgpu::RenderPipeline,
+    vs_module: Arc<wgpu::ShaderModule>,
+    fs_module: Arc<wgpu::ShaderModule>,
+    // pub default_pipline_descriptor: Arc<wgpu::RenderPipelineDescriptor>,
     pub default_vs_shader: String,
     pub default_fs_shader: String,
+    current_frame: Option<TextureView>,
+    current_surface_texture: Option<wgpu::SurfaceTexture>,
+    render_command_encoder: Option<wgpu::CommandEncoder>,
 }
 
-impl App {
-    // pub fn new(video: &sdl3::VideoSubsystem) -> Result<Self, Box<dyn std::error::Error>> {
-    //     let window = video
-    //         .window("Newton", 800, 600)
-    //         .set_flags(SDL_WINDOW_RESIZABLE.into())
-    //         .build()?;
+impl<'a> App<'a> {
+    pub fn new(video: &sdl3::VideoSubsystem) -> Result<Self, Box<dyn std::error::Error>> {
+        let window = video
+            .window("Newton", 800, 600)
+            .set_flags(SDL_WINDOW_RESIZABLE.into())
+            .build()?;
 
-    //     let instance = wgpu::Instance::new(InstanceDescriptor::new_without_display_handle());
+        let instance = wgpu::Instance::new(InstanceDescriptor::new_without_display_handle());
 
-    //     let raw_window_handle = window.window_handle()?.as_raw();
-    //     let raw_display_handle = window.display_handle()?.as_raw();
+        let raw_window_handle = window.window_handle()?.as_raw();
+        let raw_display_handle = window.display_handle()?.as_raw();
 
-    //     let surface = unsafe {
-    //         instance.create_surface_unsafe(SurfaceTargetUnsafe::RawHandle {
-    //             raw_window_handle,
-    //             raw_display_handle: Some(raw_display_handle),
-    //         })?
-    //     };
+        let surface = unsafe {
+            instance.create_surface_unsafe(SurfaceTargetUnsafe::RawHandle {
+                raw_window_handle,
+                raw_display_handle: Some(raw_display_handle),
+            })?
+        };
 
-    //     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-    //         power_preference: wgpu::PowerPreference::default(),
-    //         compatible_surface: Some(&surface),
-    //         force_fallback_adapter: false,
-    //         apply_limit_buckets: false,
-    //     }))?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::default(),
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }))?;
 
-    //     let (device, queue) =
-    //         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-    //             label: None,
-    //             required_features: wgpu::Features::empty(),
-    //             required_limits: wgpu::Limits::default(),
-    //             memory_hints: wgpu::MemoryHints::default(),
-    //             default_queue: wgpu::QueueDescriptor { label: None },
-    //             experimental_features: wgpu::ExperimentalFeatures::disabled(),
-    //             trace: wgpu::Trace::Off,
-    //         }))?;
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: None,
+                required_features: wgpu::Features::empty(),
+                required_limits: wgpu::Limits::default(),
+                memory_hints: wgpu::MemoryHints::default(),
+                default_queue: wgpu::QueueDescriptor { label: None },
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
+                trace: wgpu::Trace::Off,
+            }))?;
 
-    //     let caps = surface.get_capabilities(&adapter);
-    //     let format = caps
-    //         .formats
-    //         .iter()
-    //         .copied()
-    //         .find(|f| f.has_srgb_suffix())
-    //         .unwrap_or(caps.formats[0]);
+        let caps = surface.get_capabilities(&adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.has_srgb_suffix())
+            .unwrap_or(caps.formats[0]);
 
-    //     let (width, height) = window.size();
-    //     let config = wgpu::SurfaceConfiguration {
-    //         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-    //         format,
-    //         width,
-    //         height,
-    //         present_mode: wgpu::PresentMode::AutoNoVsync,
-    //         alpha_mode: caps.alpha_modes[0],
-    //         view_formats: vec![],
-    //         desired_maximum_frame_latency: 2,
-    //         color_space: SurfaceColorSpace::Auto,
-    //     };
-    //     surface.configure(&device, &config);
+        let (width, height) = window.size();
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width,
+            height,
+            present_mode: wgpu::PresentMode::AutoNoVsync,
+            alpha_mode: caps.alpha_modes[0],
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+            color_space: SurfaceColorSpace::Auto,
+        };
+        surface.configure(&device, &config);
+        let vs_shader = "
+                struct SimdChunk {
+                    x: array<f32, 32>,
+                    y: array<f32, 32>,
+                    z: array<f32, 32>,
+                };
 
-    //     Ok(Self {
-    //         surface,
-    //         device,
-    //         queue,
-    //         config,
-    //         window,
-    //         piplines: HashMap::with_capacity(512),
-    //     })
-    // }
+                @group(0) @binding(0)
+                var<storage, read> positions: array<SimdChunk>;
+
+                @vertex fn vs(
+                    @builtin(vertex_index) vertexIndex : u32
+                  ) -> @builtin(position) vec4f {
+                    let chunk_idx = vertexIndex / 32u;
+                    let lane_idx = vertexIndex % 32u;
+
+                    let pos = vec3<f32>(
+                        positions[chunk_idx].x[lane_idx],
+                        positions[chunk_idx].y[lane_idx],
+                        positions[chunk_idx].z[lane_idx]
+                    );
+
+                    return vec4<f32>(pos, 1.0);
+                  }
+            ";
+        let vs_module = Arc::new(device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("our hardcoded red triangle shaders"),
+            source: wgpu::ShaderSource::Wgsl(vs_shader.into()),
+        }));
+
+        let fs_shader = "@fragment fn fs() -> @location(0) vec4f {
+                return vec4f(1.0, 1.0, 1.0, 1.0);
+              }";
+        let fs_module = Arc::new(device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("our hardcoded red triangle shaders"),
+            source: wgpu::ShaderSource::Wgsl(fs_shader.into()),
+        }));
+        let render_pipline_descriptor = wgpu::RenderPipelineDescriptor {
+            label: Some("our hardcoded red triangle pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: vs_module.as_ref(),
+                entry_point: Some("vs"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: fs_module.as_ref(),
+                entry_point: Some("fs"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            cache: None,
+            depth_stencil: None,
+            primitive: wgpu::PrimitiveState::default(),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+        };
+        let pipline = device.create_render_pipeline(&render_pipline_descriptor);
+        Ok(Self {
+            surface,
+            device,
+            queue,
+            config,
+            window,
+            pipline,
+            // default_pipline_descriptor: render_pipline_descriptor,
+            default_vs_shader: vs_shader.into(),
+            default_fs_shader: fs_shader.into(),
+            fs_module: fs_module.clone(),
+            vs_module: vs_module.clone(),
+            current_frame: None,
+            render_pass: None,
+            render_command_encoder: None,
+            current_surface_texture: None,
+        })
+    }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
@@ -97,13 +178,30 @@ impl App {
         self.surface.configure(&self.device, &self.config);
     }
 
-    pub fn render(&mut self) {
+    pub fn render_start(&mut self) {
+        // self.current_surface_texture = Some();
         match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) => {
-                self.draw(frame);
+                self.current_surface_texture = Some(frame);
+                self.current_frame = Some(
+                    self.current_surface_texture
+                        .as_ref()
+                        .expect("expected the surface texture")
+                        .texture
+                        .create_view(&wgpu::TextureViewDescriptor::default()),
+                );
+                self.draw_start();
             }
             CurrentSurfaceTexture::Suboptimal(frame) => {
-                self.draw(frame);
+                self.current_surface_texture = Some(frame);
+                self.current_frame = Some(
+                    self.current_surface_texture
+                        .as_ref()
+                        .expect("expected the surface texture")
+                        .texture
+                        .create_view(&wgpu::TextureViewDescriptor::default()),
+                );
+                self.draw_start();
                 self.reconfigure();
             }
             CurrentSurfaceTexture::Lost | CurrentSurfaceTexture::Outdated => {
@@ -117,81 +215,105 @@ impl App {
         }
     }
 
-    fn draw(&mut self, frame: wgpu::SurfaceTexture) {
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+    fn draw_start(&mut self) {
+        self.render_command_encoder = Some(self.device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor {
                 label: Some("Render Encoder"),
-            });
+            },
+        ));
 
-        {
-            let _render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Render Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.6,
-                            g: 0.15,
-                            b: 0.15,
-                            a: 1.0,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                    depth_slice: None,
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-        }
-
-        self.queue.submit(std::iter::once(encoder.finish()));
-        self.queue.present(frame);
+        self.render_pass = Some(
+            self.render_command_encoder
+                .as_mut()
+                .expect("the command encoder must be initialized by the draw_start call")
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Render Pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: self
+                            .current_frame
+                            .as_ref()
+                            .expect("current frame must be initialized by the draw_start call"),
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color {
+                                r: 0.6,
+                                g: 0.15,
+                                b: 0.15,
+                                a: 1.0,
+                            }),
+                            store: wgpu::StoreOp::Store,
+                        },
+                        depth_slice: None,
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                })
+                .forget_lifetime(),
+        );
+        self.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .set_pipeline(&self.pipline);
+        // render_pass.draw(0..3, 0..1);
     }
 
+    pub fn render_end(&mut self) {
+        {
+            self.render_pass.take().expect("expected the render pass")
+        };
+        self.queue.submit(std::iter::once(
+            self.render_command_encoder
+                .take()
+                .expect("the command encoder must be initialized by the draw_start call")
+                .finish(),
+        ));
+        self.queue.present(
+            self.current_surface_texture
+                .take()
+                .expect("expected the surface texture"),
+        );
+    }
     fn reconfigure(&mut self) {
         self.surface.configure(&self.device, &self.config);
     }
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    test0();
-    test1();
+    // test0();
+    // test1();
 
-    // env_logger::init();
+    env_logger::init();
 
-    // let sdl_context = sdl3::init()?;
-    // let video = sdl_context.video()?;
+    let sdl_context = sdl3::init()?;
+    let video = sdl_context.video()?;
 
-    // let mut app = App::new(&video)?;
-    // let mut event_pump = sdl_context.event_pump()?;
+    let mut app = App::new(&video)?;
+    let mut event_pump = sdl_context.event_pump()?;
+    let mut model = Modelx32::new(&app);
+    model.load_one_model(&app, "./models/rubiks_cube.glb");
+    'running: loop {
+        for event in event_pump.poll_iter() {
+            match event {
+                Event::Quit { .. }
+                | Event::KeyDown {
+                    keycode: Some(Keycode::Escape),
+                    ..
+                } => break 'running,
+                _ => {}
+            }
+        }
 
-    // 'running: loop {
-    //     for event in event_pump.poll_iter() {
-    //         match event {
-    //             Event::Quit { .. }
-    //             | Event::KeyDown {
-    //                 keycode: Some(Keycode::Escape),
-    //                 ..
-    //             } => break 'running,
-    //             _ => {}
-    //         }
-    //     }
+        let (w, h) = app.window.size();
+        if w != app.config.width || h != app.config.height {
+            app.resize(w, h);
+        }
 
-    //     let (w, h) = app.window.size();
-    //     if w != app.config.width || h != app.config.height {
-    //         app.resize(w, h);
-    //     }
-
-    //     app.render();
-    // }
+        app.render_start();
+        model.draw(&mut app, 0);
+        app.render_end();
+    }
 
     Ok(())
 }
