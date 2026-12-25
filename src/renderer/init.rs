@@ -1,15 +1,18 @@
 use std::collections::HashMap;
 
+use crate::renderer::camera::Camera;
 use crate::renderer::models::*;
+use bytemuck::cast_slice;
 use log::{error, warn};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sdl3::keyboard::Keycode;
-use sdl3::mouse::SystemCursor::No;
 use sdl3::video::Window;
 use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
 use std::sync::Arc;
+use wgpu::FrontFace::Ccw;
 use wgpu::{
-    CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace, SurfaceTargetUnsafe, TextureView,
+    BindGroup, Buffer, CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace,
+    SurfaceTargetUnsafe, TextureView,
 };
 pub struct App<'a> {
     pub render_pass: Option<wgpu::RenderPass<'a>>,
@@ -27,6 +30,9 @@ pub struct App<'a> {
     current_frame: Option<TextureView>,
     current_surface_texture: Option<wgpu::SurfaceTexture>,
     render_command_encoder: Option<wgpu::CommandEncoder>,
+    cam: Camera,
+    cam_bind_group: BindGroup,
+    cam_buffer: Buffer,
 }
 
 impl<'a> App<'a> {
@@ -88,29 +94,54 @@ impl<'a> App<'a> {
         };
         surface.configure(&device, &config);
         let vs_shader = "
-                struct SimdChunk {
-                    x: array<f32, 32>,
-                    y: array<f32, 32>,
-                    z: array<f32, 32>,
-                };
+struct Vec3f32x32 {
+    x: array<f32, 32>,
+    y: array<f32, 32>,
+    z: array<f32, 32>,
+}
 
-                @group(0) @binding(0)
-                var<storage, read> positions: array<SimdChunk>;
+// Flat 16-lane representation (matches either [f32x32; 16] or [[f32x32; 4]; 4] in memory)
+struct Mat4f32x32 {
+    m: array<array<f32, 32>, 16>,
+}
 
-                @vertex fn vs(
-                    @builtin(vertex_index) vertexIndex : u32
-                  ) -> @builtin(position) vec4f {
-                    let chunk_idx = vertexIndex / 32u;
-                    let lane_idx = vertexIndex % 32u;
+struct Camera {
+    view_mat: Mat4f32x32,
+    prespective_mat: Mat4f32x32,
+    position: Vec3f32x32,
+    look_at: Vec3f32x32,
+}
 
-                    let pos = vec3<f32>(
-                        positions[chunk_idx].x[lane_idx],
-                        positions[chunk_idx].y[lane_idx],
-                        positions[chunk_idx].z[lane_idx]
-                    );
+@group(0) @binding(0)
+var<storage, read> positions: array<Vec3f32x32>;
+@group(1) @binding(0) 
+var<storage, read> cam: Camera;
 
-                    return vec4<f32>(pos, 1.0);
-                  }
+fn load_mat4(mat: Mat4f32x32, lane: u32) -> mat4x4<f32> {
+    return mat4x4<f32>(
+        vec4<f32>(mat.m[0][lane],  mat.m[1][lane],  mat.m[2][lane],  mat.m[3][lane]),
+        vec4<f32>(mat.m[4][lane],  mat.m[5][lane],  mat.m[6][lane],  mat.m[7][lane]),
+        vec4<f32>(mat.m[8][lane],  mat.m[9][lane],  mat.m[10][lane], mat.m[11][lane]),
+        vec4<f32>(mat.m[12][lane], mat.m[13][lane], mat.m[14][lane], mat.m[15][lane])
+    );
+}
+
+fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
+    return vec3<f32>(v.x[lane], v.y[lane], v.z[lane]);
+}
+
+@vertex fn vs(
+    @builtin(vertex_index) vertexIndex : u32
+  ) -> @builtin(position) vec4f {
+    let chunk_idx = vertexIndex / 32u;
+    let lane_idx = vertexIndex % 32u;
+
+    let proj = load_mat4(cam.prespective_mat, 0u);
+    let view = load_mat4(cam.view_mat, 0u);
+    let pos  = load_vec3(positions[chunk_idx], lane_idx) - vec3<f32>(0.0, 0.0, 10.0);
+
+    return proj * view * vec4<f32>(pos, 1.0);
+}
             ";
         let vs_module = Arc::new(device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("our hardcoded red triangle shaders"),
@@ -145,11 +176,38 @@ impl<'a> App<'a> {
             }),
             cache: None,
             depth_stencil: None,
-            primitive: wgpu::PrimitiveState::default(),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                strip_index_format: Some(wgpu::IndexFormat::Uint32),
+                conservative: false,
+                cull_mode: Some(wgpu::Face::Back),
+                unclipped_depth: false,
+                front_face: wgpu::FrontFace::Ccw,
+                polygon_mode: wgpu::PolygonMode::Fill,
+            },
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
         };
         let pipline = device.create_render_pipeline(&render_pipline_descriptor);
+        let cam = Camera::new((width, height));
+        let cam_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(&format!("buffer for : Camera")),
+            size: std::mem::size_of::<Camera>() as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let cam_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(&format!("bing group for : Camera")),
+            layout: &pipline.get_bind_group_layout(1),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &cam_buffer,
+                    offset: 0,
+                    size: None,
+                }),
+            }],
+        });
         Ok(Self {
             surface,
             device,
@@ -166,6 +224,9 @@ impl<'a> App<'a> {
             render_pass: None,
             render_command_encoder: None,
             current_surface_texture: None,
+            cam,
+            cam_bind_group,
+            cam_buffer,
         })
     }
 
@@ -216,6 +277,8 @@ impl<'a> App<'a> {
     }
 
     fn draw_start(&mut self) {
+        self.queue
+            .write_buffer(&self.cam_buffer, 0, cast_slice(&[self.cam]));
         self.render_command_encoder = Some(self.device.create_command_encoder(
             &wgpu::CommandEncoderDescriptor {
                 label: Some("Render Encoder"),
@@ -256,6 +319,10 @@ impl<'a> App<'a> {
             .as_mut()
             .expect("expected render pass")
             .set_pipeline(&self.pipline);
+        self.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .set_bind_group(1, &self.cam_bind_group, &[]);
         // render_pass.draw(0..3, 0..1);
     }
 

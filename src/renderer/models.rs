@@ -2,7 +2,7 @@ use crate::renderer::{init::App, models::TextureFormat::Rgb};
 use bytemuck::cast_slice;
 use sdl3::mouse::SystemCursor::No;
 use std::simd::prelude::*;
-use wgpu::{BindGroup, Buffer, RenderPipelineDescriptor};
+use wgpu::{util::DeviceExt, BindGroup, Buffer, RenderPipelineDescriptor};
 use SIMD_GameDeve_Math_Lib::*;
 #[derive(Debug, Clone, Copy)]
 pub enum TextureFormat {
@@ -60,8 +60,9 @@ pub struct Modelx32 {
     tex_coords: [Vec<(f32x32, f32x32)>; 32],
     vertex_count: [u32; 32], // this is the same as the tex_coord_count
     indecies: [Vec<u32x32>; 32],
-    index_count: [usize; 32],
+    index_count: [u32; 32],
     vertex_buf: [Option<wgpu::Buffer>; 32],
+    index_buf: [Option<Buffer>; 32],
     bind_group: [Option<BindGroup>; 32],
 }
 
@@ -111,6 +112,10 @@ impl Modelx32 {
         let bind_group: [Option<BindGroup>; 32] = bind_group
             .try_into()
             .expect("textures must be with 32 elements size");
+        let index_buf: Vec<Option<Buffer>> = (0..32).map(|_| None).collect();
+        let index_buf: [Option<Buffer>; 32] = index_buf
+            .try_into()
+            .expect("textures must be with 32 elements size");
 
         Modelx32 {
             positions: Vec3f32x32::new_one(f32x32::splat(0.0)),
@@ -129,6 +134,7 @@ impl Modelx32 {
             tex_coords,
             vertex_buf: vec_buf,
             bind_group,
+            index_buf,
         }
     }
 
@@ -146,7 +152,17 @@ impl Modelx32 {
         app.render_pass
             .as_mut()
             .expect("expected render pass")
-            .draw(0..self.vertex_count[index as usize], 0..1);
+            .set_index_buffer(
+                self.index_buf[index as usize]
+                    .as_ref()
+                    .expect("expected index buffer")
+                    .slice(..),
+                wgpu::IndexFormat::Uint32,
+            );
+        app.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .draw_indexed(0..self.index_count[index as usize], 0, 0..1);
     }
 
     pub fn load_one_model(&mut self, app: &App, path: &str) -> u8 {
@@ -317,7 +333,7 @@ impl Modelx32 {
                     inx.push(u32x32::load_or_default(slice));
                 }
                 self.indecies[index as usize] = inx;
-                self.index_count[index as usize] = indecies.len();
+                self.index_count[index as usize] = indecies.len() as u32;
             }
 
             let texture = scene.models[0]
@@ -363,6 +379,14 @@ impl Modelx32 {
                     }],
                 }),
             );
+
+            self.index_buf[index as usize] = Some(app.device.create_buffer_init(
+                &wgpu::util::BufferInitDescriptor {
+                    label: Some("SIMD Index Buffer"),
+                    contents: bytemuck::cast_slice(&self.indecies[index as usize]),
+                    usage: wgpu::BufferUsages::INDEX,
+                },
+            ));
         }
         self.filled_models[index as usize] = true;
         index
