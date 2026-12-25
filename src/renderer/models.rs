@@ -14,6 +14,7 @@ pub struct Texture {
     w: u32,
     h: u32,
     format: TextureFormat,
+    texture_buf: Option<wgpu::Texture>,
 }
 
 impl Texture {
@@ -23,14 +24,60 @@ impl Texture {
             w: 0,
             h: 0,
             format: Rgb,
+            texture_buf: None,
         }
     }
 
-    pub fn load(&mut self, colors: &[u8], w: u32, h: u32, colors_format: TextureFormat) {
+    pub fn load(
+        &mut self,
+        colors: &[u8],
+        w: u32,
+        h: u32,
+        colors_format: TextureFormat,
+        path: &str,
+        app: &App,
+    ) {
         self.texture_colors = colors.into();
         self.w = w;
         self.h = h;
         self.format = colors_format;
+        self.texture_buf = Some(app.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(&format!("Texture for {}", path)),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_DST,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        }));
+
+        app.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: self.texture_buf.as_mut().expect("expected texture"),
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            self.texture_colors.as_slice(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * w),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 }
 pub fn get_index(step: usize, offset: usize, n: usize) -> Vec<usize> {
@@ -46,6 +93,11 @@ pub fn test1() {
 
     println!("{mask:#?}");
 }
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct UV(pub Simd<f32, 32>, pub Simd<f32, 32>);
+
 pub struct Modelx32 {
     positions: Vec3f32x32,
     rotation: Mat4f32x32,
@@ -57,7 +109,8 @@ pub struct Modelx32 {
     fragment_shader: [String; 32],
     filled_models: [bool; 32],
     vertices: [Vec<Vec3f32x32>; 32],
-    tex_coords: [Vec<(f32x32, f32x32)>; 32],
+    tex_coords: [Vec<UV>; 32],
+    tex_buf: [Option<Buffer>; 32],
     vertex_count: [u32; 32], // this is the same as the tex_coord_count
     indecies: [Vec<u32x32>; 32],
     index_count: [u32; 32],
@@ -99,9 +152,8 @@ impl Modelx32 {
         let indecies: [Vec<u32x32>; 32] = indecies
             .try_into()
             .expect("textures must be with 32 elements size");
-        let tex_coords: Vec<Vec<(f32x32, f32x32)>> =
-            (0..32).map(|_| Vec::with_capacity(0)).collect();
-        let tex_coords: [Vec<(f32x32, f32x32)>; 32] = tex_coords
+        let tex_coords: Vec<Vec<UV>> = (0..32).map(|_| Vec::with_capacity(0)).collect();
+        let tex_coords: [Vec<UV>; 32] = tex_coords
             .try_into()
             .expect("textures must be with 32 elements size");
         let vec_buf: Vec<Option<Buffer>> = (0..32).map(|_| None).collect();
@@ -114,6 +166,10 @@ impl Modelx32 {
             .expect("textures must be with 32 elements size");
         let index_buf: Vec<Option<Buffer>> = (0..32).map(|_| None).collect();
         let index_buf: [Option<Buffer>; 32] = index_buf
+            .try_into()
+            .expect("textures must be with 32 elements size");
+        let tex_buf: Vec<Option<Buffer>> = (0..32).map(|_| None).collect();
+        let tex_buf: [Option<Buffer>; 32] = tex_buf
             .try_into()
             .expect("textures must be with 32 elements size");
 
@@ -135,6 +191,7 @@ impl Modelx32 {
             vertex_buf: vec_buf,
             bind_group,
             index_buf,
+            tex_buf,
         }
     }
 
@@ -303,7 +360,7 @@ impl Modelx32 {
                     ]
                 );
 
-                tex_coords.push((x, y));
+                tex_coords.push(UV(x, y));
             }
             if tex_coord_arr.len() % 32 != 0 {
                 let mut x =
@@ -316,7 +373,7 @@ impl Modelx32 {
                     y.push(tex_coord_arr[i][1]);
                 }
 
-                tex_coords.push((
+                tex_coords.push(UV(
                     f32x32::load_or_default(&x.as_slice()),
                     f32x32::load_or_default(&y.as_slice()),
                 ));
@@ -347,8 +404,14 @@ impl Modelx32 {
             self.tex_coords[index as usize] = tex_coords;
             self.vertex_count[index as usize] = vertex_arr.len() as u32;
 
-            self.texture[index as usize].load(&texture, texture.width(), texture.height(), Rgb);
-
+            self.texture[index as usize].load(
+                &texture,
+                texture.width(),
+                texture.height(),
+                Rgb,
+                path,
+                app,
+            );
             self.vertex_buf[index as usize] =
                 Some(app.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(&format!("Vertex buffer for : {}", path)),
@@ -363,20 +426,58 @@ impl Modelx32 {
                 0,
                 cast_slice(&self.vertices[index as usize]),
             );
+
+            self.tex_buf[index as usize] =
+                Some(app.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(&format!("Vertex buffer for : {}", path)),
+                    size: self.tex_coords[index as usize].len() as u64 * 4 * 2 * 32,
+                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            app.queue.write_buffer(
+                self.tex_buf[index as usize]
+                    .as_ref()
+                    .expect("vertex buffer for the 3d model must be allocated"),
+                0,
+                cast_slice(&self.tex_coords[index as usize]),
+            );
+
             self.bind_group[index as usize] = Some(
                 app.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some(&format!("bing group for : {}", path)),
                     layout: &app.pipline.get_bind_group_layout(0),
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: self.vertex_buf[index as usize]
-                                .as_ref()
-                                .expect("the vertex buffer must be allocated"),
-                            offset: 0,
-                            size: None,
-                        }),
-                    }],
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: self.vertex_buf[index as usize]
+                                    .as_ref()
+                                    .expect("the vertex buffer must be allocated"),
+                                offset: 0,
+                                size: None,
+                            }),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: self.tex_buf[index as usize]
+                                    .as_ref()
+                                    .expect("the vertex buffer must be allocated"),
+                                offset: 0,
+                                size: None,
+                            }),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(
+                                &self.texture[index as usize]
+                                    .texture_buf
+                                    .as_ref()
+                                    .expect("msg")
+                                    .create_view(&wgpu::TextureViewDescriptor::default()),
+                            ),
+                        },
+                    ],
                 }),
             );
 

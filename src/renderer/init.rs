@@ -6,21 +6,25 @@ use bytemuck::cast_slice;
 use log::{error, warn};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sdl3::keyboard::Keycode;
+use sdl3::sys::mouse::SDL_CaptureMouse;
+use sdl3::sys::video::SDL_WINDOW_MOUSE_CAPTURE;
 use sdl3::video::Window;
 use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
+use std::simd::prelude::*;
 use std::sync::Arc;
 use wgpu::FrontFace::Ccw;
 use wgpu::{
     BindGroup, Buffer, CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace,
     SurfaceTargetUnsafe, TextureView,
 };
+use SIMD_GameDeve_Math_Lib::Vec3f32x32;
 pub struct App<'a> {
     pub render_pass: Option<wgpu::RenderPass<'a>>,
     surface: wgpu::Surface<'a>,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
-    window: Window,
+    pub window: Window,
     pub pipline: wgpu::RenderPipeline,
     vs_module: Arc<wgpu::ShaderModule>,
     fs_module: Arc<wgpu::ShaderModule>,
@@ -33,13 +37,16 @@ pub struct App<'a> {
     cam: Camera,
     cam_bind_group: BindGroup,
     cam_buffer: Buffer,
+    sampler: wgpu::Sampler,
+    depth_texture: wgpu::Texture,
+    depth_view: TextureView,
 }
 
 impl<'a> App<'a> {
     pub fn new(video: &sdl3::VideoSubsystem) -> Result<Self, Box<dyn std::error::Error>> {
         let window = video
-            .window("Newton", 800, 600)
-            .set_flags(SDL_WINDOW_RESIZABLE.into())
+            .window("Newton", 1920, 1200)
+            .set_flags((SDL_WINDOW_RESIZABLE).into())
             .build()?;
 
         let instance = wgpu::Instance::new(InstanceDescriptor::new_without_display_handle());
@@ -86,7 +93,7 @@ impl<'a> App<'a> {
             format,
             width,
             height,
-            present_mode: wgpu::PresentMode::AutoNoVsync,
+            present_mode: wgpu::PresentMode::AutoVsync,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
@@ -98,6 +105,15 @@ struct Vec3f32x32 {
     x: array<f32, 32>,
     y: array<f32, 32>,
     z: array<f32, 32>,
+}
+struct UVf32x32 {
+    x: array<f32, 32>,
+    y: array<f32, 32>,
+}
+
+struct Out{
+    @builtin(position) pos: vec4f,
+    @location(0) uv: vec2f,
 }
 
 // Flat 16-lane representation (matches either [f32x32; 16] or [[f32x32; 4]; 4] in memory)
@@ -114,6 +130,8 @@ struct Camera {
 
 @group(0) @binding(0)
 var<storage, read> positions: array<Vec3f32x32>;
+@group(0) @binding(1)
+var<storage, read> uv: array<UVf32x32>;
 @group(1) @binding(0) 
 var<storage, read> cam: Camera;
 
@@ -130,9 +148,14 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
     return vec3<f32>(v.x[lane], v.y[lane], v.z[lane]);
 }
 
+fn load_uv(v: UVf32x32, lane: u32) -> vec2<f32> {
+    return vec2<f32>(v.x[lane], v.y[lane]);
+}
+
 @vertex fn vs(
     @builtin(vertex_index) vertexIndex : u32
-  ) -> @builtin(position) vec4f {
+  ) -> Out {
+    var out: Out;
     let chunk_idx = vertexIndex / 32u;
     let lane_idx = vertexIndex % 32u;
 
@@ -140,7 +163,9 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
     let view = load_mat4(cam.view_mat, 0u);
     let pos  = load_vec3(positions[chunk_idx], lane_idx) - vec3<f32>(0.0, 0.0, 10.0);
 
-    return proj * view * vec4<f32>(pos, 1.0);
+    out.pos = proj * view * vec4<f32>(pos, 1.0);
+    out.uv = load_uv(uv[chunk_idx], lane_idx);
+    return out;
 }
             ";
         let vs_module = Arc::new(device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -148,9 +173,18 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
             source: wgpu::ShaderSource::Wgsl(vs_shader.into()),
         }));
 
-        let fs_shader = "@fragment fn fs() -> @location(0) vec4f {
-                return vec4f(1.0, 1.0, 1.0, 1.0);
-              }";
+        let fs_shader = "
+@group(1) @binding(1) var Sampler: sampler;
+@group(0) @binding(2) var Texture: texture_2d<f32>;
+struct Out{
+    @builtin(position) pos: vec4f,
+    @location(0) uv: vec2f,
+}
+
+@fragment fn fs(input: Out) -> @location(0) vec4f {
+    return textureSample(Texture, Sampler, input.uv);
+}
+              ";
         let fs_module = Arc::new(device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("our hardcoded red triangle shaders"),
             source: wgpu::ShaderSource::Wgsl(fs_shader.into()),
@@ -175,10 +209,16 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
                 })],
             }),
             cache: None,
-            depth_stencil: None,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
             primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                strip_index_format: Some(wgpu::IndexFormat::Uint32),
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
                 conservative: false,
                 cull_mode: Some(wgpu::Face::Back),
                 unclipped_depth: false,
@@ -196,17 +236,41 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let sampler = device.create_sampler(&wgpu::wgt::SamplerDescriptor::default());
+        let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Depth Texture"),
+            size: wgpu::Extent3d {
+                width: config.width,
+                height: config.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float, // Must match pipeline's depth_stencil format
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
+
         let cam_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(&format!("bing group for : Camera")),
             layout: &pipline.get_bind_group_layout(1),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &cam_buffer,
-                    offset: 0,
-                    size: None,
-                }),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &cam_buffer,
+                        offset: 0,
+                        size: None,
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ],
         });
         Ok(Self {
             surface,
@@ -227,6 +291,9 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
             cam,
             cam_bind_group,
             cam_buffer,
+            sampler,
+            depth_texture,
+            depth_view,
         })
     }
 
@@ -237,6 +304,24 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
         self.config.width = width;
         self.config.height = height;
         self.surface.configure(&self.device, &self.config);
+        self.depth_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Depth Texture"),
+            size: wgpu::Extent3d {
+                width: self.config.width,
+                height: self.config.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float, // Must match pipeline's depth_stencil format
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.depth_view = self
+            .depth_texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
     }
 
     pub fn render_start(&mut self) {
@@ -308,7 +393,14 @@ fn load_vec3(v: Vec3f32x32, lane: u32) -> vec3<f32> {
                         },
                         depth_slice: None,
                     })],
-                    depth_stencil_attachment: None,
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &self.depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
                     timestamp_writes: None,
                     occlusion_query_set: None,
                     multiview_mask: None,
@@ -357,6 +449,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let video = sdl_context.video()?;
 
     let mut app = App::new(&video)?;
+    sdl_context
+        .mouse()
+        .set_relative_mouse_mode(&app.window, true);
+
     let mut event_pump = sdl_context.event_pump()?;
     let mut model = Modelx32::new(&app);
     model.load_one_model(&app, "./models/rubiks_cube.glb");
@@ -368,6 +464,65 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     keycode: Some(Keycode::Escape),
                     ..
                 } => break 'running,
+                Event::MouseMotion {
+                    xrel: x, yrel: y, ..
+                } => {
+                    app.cam
+                        .rotate(f32x32::splat(y * -0.001), f32x32::splat(x * 0.001));
+                }
+                Event::KeyDown {
+                    keycode: Some(code),
+                    ..
+                } => match code {
+                    Keycode::E => {
+                        app.cam.move_cam(
+                            Vec3f32x32::new(
+                                f32x32::splat(0.0),
+                                f32x32::splat(1.0),
+                                f32x32::splat(0.0),
+                            ) * f32x32::splat(10.0 / 30.0),
+                        );
+                    }
+                    Keycode::Q => {
+                        app.cam.move_cam(
+                            Vec3f32x32::new(
+                                f32x32::splat(0.0),
+                                f32x32::splat(1.0),
+                                f32x32::splat(0.0),
+                            ) * -f32x32::splat(10.0 / 30.0),
+                        );
+                    }
+                    Keycode::W => {
+                        app.cam.move_cam(
+                            (app.cam.look_at - app.cam.position) * f32x32::splat(10.0 / 30.0),
+                        );
+                    }
+                    Keycode::S => {
+                        app.cam.move_cam(
+                            (app.cam.look_at - app.cam.position) * -f32x32::splat(10.0 / 30.0),
+                        );
+                    }
+                    Keycode::A => {
+                        app.cam.move_cam(
+                            (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
+                                f32x32::splat(0.0),
+                                f32x32::splat(1.0),
+                                f32x32::splat(0.0),
+                            )) * -f32x32::splat(10.0 / 30.0),
+                        );
+                    }
+                    Keycode::D => {
+                        app.cam.move_cam(
+                            (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
+                                f32x32::splat(0.0),
+                                f32x32::splat(1.0),
+                                f32x32::splat(0.0),
+                            )) * f32x32::splat(10.0 / 30.0),
+                        );
+                    }
+
+                    _ => {}
+                },
                 _ => {}
             }
         }
