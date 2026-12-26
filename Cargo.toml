@@ -6,3 +6,12 @@ edition = "2021"
 [dependencies]
 glam = "0.34"
 macroquad = "0.4.16"
+pollster = "1.0.3"
+sdl3 = {version= "0.23.0", features = ["raw-window-handle", "build-from-source"] }
+wgpu = "31.0.1"
+env_logger = "0.11" 
+raw-window-handle = "0.6"
+log = "0.4"
+SIMD_GameDeve_Math_Lib = { git = "https://github.com/Majid-Abdelilah/LibGameDevMath" }
+easy-gltf = "1.1.5"
+bytemuck = "1.25.2"

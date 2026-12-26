@@ -1,9 +1,12 @@
+#![feature(portable_simd)]
 mod body;
 mod collision;
 mod joint;
 mod math;
 mod obj;
 mod world;
+
+pub mod renderer;
 
 pub use glam::{Mat3, Quat, Vec3};
 

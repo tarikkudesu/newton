@@ -21,7 +21,7 @@ fn to_mq_quat(q: Quat) -> mq::Quat {
 }
 
 fn load_mesh(file: &str, size: f32) -> io::Result<(Vec<Vec3>, mq::Mesh)> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("obj").join(file);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("models").join(file);
     let mut vertices = load_obj_vertices(&path)?;
     let mut min = Vec3::splat(f32::INFINITY);
     let mut max = Vec3::splat(f32::NEG_INFINITY);
