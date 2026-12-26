@@ -1,3 +1,4 @@
+#![feature(portable_simd)]
 
 use newton::{
     apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_joint_3d,

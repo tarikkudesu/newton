@@ -79,6 +79,7 @@ impl Texture {
             },
         );
     }
+    pub fn render(&self, app: &mut App, pos: (f32, f32), rot: (f32, f32), scale: (f32, f32)) {}
 }
 pub fn get_index(step: usize, offset: usize, n: usize) -> Vec<usize> {
     (0..n).map(|i| i * step + offset).collect::<Vec<_>>()
@@ -99,9 +100,9 @@ pub fn test1() {
 pub struct UV(pub Simd<f32, 32>, pub Simd<f32, 32>);
 
 pub struct Modelx32 {
-    positions: Vec3f32x32,
-    rotation: Mat4f32x32,
-    scal: Vec3f32x32,
+    pub positions: Vec3f32x32,
+    pub rotation: Mat4f32x32,
+    pub scal: Vec3f32x32,
     texture: [Texture; 32],
     model_mat4: Mat4f32x32,
     // pipline_id: [RenderPipelineDescriptor<'static>; 32],
