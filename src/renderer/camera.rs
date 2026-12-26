@@ -17,8 +17,13 @@ pub struct Camera {
 
 impl Camera {
     pub fn new(wh: (u32, u32)) -> Self {
-        let position = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(0.0));
-        let look_at = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(-1.0));
+        let position = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(5.0), f32x32::splat(10.0));
+        let mut rot = EAnglef32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(0.0));
+
+        rot.set_p(f32x32::splat(-1.0).to_radians());
+        rot.set_y(f32x32::splat(-90.0).to_radians());
+        let forward = rot.to_vec3();
+        let look_at = position + forward;
 
         Camera {
             view_mat: Mat4f32x32::look_at(
@@ -34,7 +39,7 @@ impl Camera {
             ),
             position,
             look_at,
-            rot: EAnglef32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(0.0)),
+            rot,
         }
     }
 
@@ -55,6 +60,7 @@ impl Camera {
         self.look_at = self.position + forward;
         // let rotateion_mat = Mat4f32x32::rot_xyz(rot.x(), rot.y(), rot.z());
         // self.look_at = (rotateion_mat * look_at) + self.position;
+        println!("{:#?}", self.rot);
         self.view_mat = Mat4f32x32::look_at(
             self.position,
             self.look_at,

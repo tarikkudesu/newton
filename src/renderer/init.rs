@@ -5,7 +5,7 @@ use crate::renderer::models::*;
 use bytemuck::cast_slice;
 use log::{error, warn};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use sdl3::keyboard::Keycode;
+use sdl3::keyboard::{Keycode, Scancode};
 use sdl3::sys::mouse::SDL_CaptureMouse;
 use sdl3::sys::video::SDL_WINDOW_MOUSE_CAPTURE;
 use sdl3::video::Window;
@@ -466,67 +466,59 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 } => break 'running,
                 Event::MouseMotion {
                     xrel: x, yrel: y, ..
-                } => {
-                    app.cam
-                        .rotate(f32x32::splat(y * -0.001), f32x32::splat(x * 0.001));
-                }
+                } => {}
                 Event::KeyDown {
                     keycode: Some(code),
                     ..
-                } => match code {
-                    Keycode::E => {
-                        app.cam.move_cam(
-                            Vec3f32x32::new(
-                                f32x32::splat(0.0),
-                                f32x32::splat(1.0),
-                                f32x32::splat(0.0),
-                            ) * f32x32::splat(10.0 / 30.0),
-                        );
-                    }
-                    Keycode::Q => {
-                        app.cam.move_cam(
-                            Vec3f32x32::new(
-                                f32x32::splat(0.0),
-                                f32x32::splat(1.0),
-                                f32x32::splat(0.0),
-                            ) * -f32x32::splat(10.0 / 30.0),
-                        );
-                    }
-                    Keycode::W => {
-                        app.cam.move_cam(
-                            (app.cam.look_at - app.cam.position) * f32x32::splat(10.0 / 30.0),
-                        );
-                    }
-                    Keycode::S => {
-                        app.cam.move_cam(
-                            (app.cam.look_at - app.cam.position) * -f32x32::splat(10.0 / 30.0),
-                        );
-                    }
-                    Keycode::A => {
-                        app.cam.move_cam(
-                            (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
-                                f32x32::splat(0.0),
-                                f32x32::splat(1.0),
-                                f32x32::splat(0.0),
-                            )) * -f32x32::splat(10.0 / 30.0),
-                        );
-                    }
-                    Keycode::D => {
-                        app.cam.move_cam(
-                            (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
-                                f32x32::splat(0.0),
-                                f32x32::splat(1.0),
-                                f32x32::splat(0.0),
-                            )) * f32x32::splat(10.0 / 30.0),
-                        );
-                    }
-
-                    _ => {}
-                },
+                } => {}
                 _ => {}
             }
         }
+        let mouse = event_pump.relative_mouse_state();
+        app.cam.rotate(
+            f32x32::splat(mouse.y() * -0.001),
+            f32x32::splat(mouse.x() * 0.001),
+        );
 
+        let keys = event_pump.keyboard_state();
+        if keys.is_scancode_pressed(Scancode::E) {
+            app.cam.move_cam(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::Q) {
+            app.cam.move_cam(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                    * -f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::W) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position) * f32x32::splat(10.0 / 30.0));
+        }
+        if keys.is_scancode_pressed(Scancode::S) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position) * -f32x32::splat(10.0 / 30.0));
+        }
+        if keys.is_scancode_pressed(Scancode::A) {
+            app.cam.move_cam(
+                (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
+                    f32x32::splat(0.0),
+                    f32x32::splat(1.0),
+                    f32x32::splat(0.0),
+                )) * -f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::D) {
+            app.cam.move_cam(
+                (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
+                    f32x32::splat(0.0),
+                    f32x32::splat(1.0),
+                    f32x32::splat(0.0),
+                )) * f32x32::splat(10.0 / 30.0),
+            );
+        }
         let (w, h) = app.window.size();
         if w != app.config.width || h != app.config.height {
             app.resize(w, h);
