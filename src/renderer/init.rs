@@ -10,6 +10,7 @@ use sdl3::sys::mouse::SDL_CaptureMouse;
 use sdl3::sys::video::SDL_WINDOW_MOUSE_CAPTURE;
 use sdl3::video::Window;
 use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
+use sdl3::{EventPump, VideoSubsystem};
 use std::simd::prelude::*;
 use std::sync::Arc;
 use wgpu::FrontFace::Ccw;
@@ -439,21 +440,25 @@ struct Out{
     }
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    // test0();
-    // test1();
-
+pub fn init<'a>() -> (sdl3::Sdl, VideoSubsystem, App<'a>, EventPump) {
     env_logger::init();
 
-    let sdl_context = sdl3::init()?;
-    let video = sdl_context.video()?;
+    let sdl_context = sdl3::init().expect("expected SDL3");
+    let video = sdl_context.video().expect("sdl video system");
 
-    let mut app = App::new(&video)?;
+    let app = App::new(&video).expect("expected App");
     sdl_context
         .mouse()
         .set_relative_mouse_mode(&app.window, true);
 
-    let mut event_pump = sdl_context.event_pump()?;
+    let event_pump = sdl_context.event_pump().expect("expected window");
+    (sdl_context, video, app, event_pump)
+}
+
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    // test0();
+    // test1();
+    let (sdl_context, video, mut app, mut event_pump) = init();
     let mut model = Modelx32::new(&app);
     model.load_one_model(&app, "./models/rubiks_cube.glb");
     'running: loop {
@@ -464,13 +469,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     keycode: Some(Keycode::Escape),
                     ..
                 } => break 'running,
-                Event::MouseMotion {
-                    xrel: x, yrel: y, ..
-                } => {}
-                Event::KeyDown {
-                    keycode: Some(code),
-                    ..
-                } => {}
                 _ => {}
             }
         }
