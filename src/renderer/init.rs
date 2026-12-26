@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::Index;
 
 use crate::renderer::camera::Camera;
 use crate::renderer::models::*;
@@ -18,6 +19,7 @@ use wgpu::{
     BindGroup, Buffer, CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace,
     SurfaceTargetUnsafe, TextureView,
 };
+use SIMD_GameDeve_Math_Lib::math::scalar::vec::Vec3;
 use SIMD_GameDeve_Math_Lib::Vec3f32x32;
 pub struct App<'a> {
     pub render_pass: Option<wgpu::RenderPass<'a>>,
@@ -523,8 +525,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         app.render_start();
+        let model_index = 0;
+        let vertex_arr = model.get_vertices(0);
+        println!("vertices.len: {:#?}", vertex_arr.len());
+        //drawing happen here
         model.draw(&mut app, 0);
         app.render_end();
+        return Ok(());
     }
 
     Ok(())

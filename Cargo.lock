@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "SIMD_GameDeve_Math_Lib"
 version = "0.1.0"
-source = "git+https://github.com/Majid-Abdelilah/LibGameDevMath#a2d6c7cfd20ea1821e8f313d7505cbcd606db4d9"
+source = "git+https://github.com/Majid-Abdelilah/LibGameDevMath#599ce34c879433338b56fd7c19066d61b9393fbe"
 dependencies = [
  "bytemuck",
 ]

@@ -1,9 +1,9 @@
 use crate::renderer::{init::App, models::TextureFormat::Rgb};
 use bytemuck::cast_slice;
 use sdl3::mouse::SystemCursor::No;
-use std::simd::prelude::*;
+use std::{ops::Index, simd::prelude::*};
 use wgpu::{util::DeviceExt, BindGroup, Buffer, RenderPipelineDescriptor};
-use SIMD_GameDeve_Math_Lib::*;
+use SIMD_GameDeve_Math_Lib::{math::scalar::vec::Vec3, *};
 #[derive(Debug, Clone, Copy)]
 pub enum TextureFormat {
     Rgb,
@@ -109,12 +109,12 @@ pub struct Modelx32 {
     vertex_shader: [String; 32],
     fragment_shader: [String; 32],
     filled_models: [bool; 32],
-    vertices: [Vec<Vec3f32x32>; 32],
     tex_coords: [Vec<UV>; 32],
     tex_buf: [Option<Buffer>; 32],
-    vertex_count: [u32; 32], // this is the same as the tex_coord_count
-    indecies: [Vec<u32x32>; 32],
-    index_count: [u32; 32],
+    pub vertices: [Vec<Vec3f32x32>; 32],
+    pub vertex_count: [u32; 32], // this is the same as the tex_coord_count
+    pub indecies: [Vec<u32x32>; 32],
+    pub index_count: [u32; 32],
     vertex_buf: [Option<wgpu::Buffer>; 32],
     index_buf: [Option<Buffer>; 32],
     bind_group: [Option<BindGroup>; 32],
@@ -195,7 +195,33 @@ impl Modelx32 {
             tex_buf,
         }
     }
+    pub fn get_vertices(&self, index: u8) -> Vec<Vec3<f32>> {
+        let model = self;
+        let model_index = index as usize;
+        let mut vertex_arr: Vec<Vec3<f32>> =
+            Vec::with_capacity(model.index_count[model_index] as usize + 16);
+        for i in 0..((model.index_count[model_index] + 31) / 32) {
+            let last_lane = 32 * (((i + 1) * 32) < model.index_count[model_index]) as usize
+                + (model.index_count[model_index] - (i * 32)) as usize
+                    * !(((i + 1) * 32) < model.index_count[model_index]) as usize;
+            // println!("{last_lane}, len(): {}", model.index_count[model_index]);
+            for simd_index in 0..last_lane {
+                let vertex_index =
+                    *model.indecies[model_index][i as usize].index(simd_index) as usize;
+                let chunk_idx = vertex_index / 32;
+                let lane_idx = vertex_index % 32;
 
+                // println!("{i}");
+                let vertex = Vec3::new(
+                    *model.vertices[model_index][chunk_idx].x().index(lane_idx),
+                    *model.vertices[model_index][chunk_idx].y().index(lane_idx),
+                    *model.vertices[model_index][chunk_idx].z().index(lane_idx),
+                );
+                vertex_arr.push(vertex);
+            }
+        }
+        vertex_arr
+    }
     pub fn draw(&self, app: &mut App, index: u8) {
         app.render_pass
             .as_mut()
