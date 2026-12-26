@@ -60,7 +60,7 @@ impl Camera {
         self.look_at = self.position + forward;
         // let rotateion_mat = Mat4f32x32::rot_xyz(rot.x(), rot.y(), rot.z());
         // self.look_at = (rotateion_mat * look_at) + self.position;
-        println!("{:#?}", self.rot);
+        // println!("{:#?}", self.rot);
         self.view_mat = Mat4f32x32::look_at(
             self.position,
             self.look_at,

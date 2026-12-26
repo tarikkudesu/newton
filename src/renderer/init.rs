@@ -525,13 +525,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         app.render_start();
-        let model_index = 0;
-        let vertex_arr = model.get_vertices(0);
-        println!("vertices.len: {:#?}", vertex_arr.len());
+        //  let model_index = 0;
+        // let vertex_arr = model.get_vertices(0);
+        //  println!("vertices.len: {:#?}", vertex_arr.len());
         //drawing happen here
         model.draw(&mut app, 0);
         app.render_end();
-        return Ok(());
+        // return Ok(());
     }
 
     Ok(())
