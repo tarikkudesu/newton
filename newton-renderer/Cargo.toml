@@ -13,3 +13,4 @@ log = "0.4"
 SIMD_GameDeve_Math_Lib = { path = "../LibGameDevMath" }
 easy-gltf = "1.1.5"
 bytemuck = "1.25.2"
+rand = "0.10.5"

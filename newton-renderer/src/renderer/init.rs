@@ -31,18 +31,21 @@ pub struct App<'a> {
     pub pipline: wgpu::RenderPipeline,
     vs_module: Arc<wgpu::ShaderModule>,
     fs_module: Arc<wgpu::ShaderModule>,
-    // pub default_pipline_descriptor: Arc<wgpu::RenderPipelineDescriptor>,
     pub default_vs_shader: String,
     pub default_fs_shader: String,
     current_frame: Option<TextureView>,
     current_surface_texture: Option<wgpu::SurfaceTexture>,
-    render_command_encoder: Option<wgpu::CommandEncoder>,
+    pub render_command_encoder: Option<wgpu::CommandEncoder>,
+    pub copy_command_encoder: Option<wgpu::CommandEncoder>,
+
     cam: Camera,
     cam_bind_group: BindGroup,
     cam_buffer: Buffer,
     sampler: wgpu::Sampler,
     depth_texture: wgpu::Texture,
     depth_view: TextureView,
+    msaa_texture: wgpu::Texture,
+    msaa_view: TextureView,
 }
 
 impl<'a> App<'a> {
@@ -119,7 +122,6 @@ struct Out{
     @location(0) uv: vec2f,
 }
 
-// Flat 16-lane representation (matches either [f32x32; 16] or [[f32x32; 4]; 4] in memory)
 struct Mat4f32x32 {
     m: array<array<f32, 32>, 16>,
 }
@@ -235,7 +237,11 @@ struct Out{
                 front_face: wgpu::FrontFace::Ccw,
                 polygon_mode: wgpu::PolygonMode::Fill,
             },
-            multisample: wgpu::MultisampleState::default(),
+            multisample: wgpu::MultisampleState {
+                count: 4,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
             multiview_mask: None,
         };
         let pipline = device.create_render_pipeline(&render_pipline_descriptor);
@@ -247,6 +253,23 @@ struct Out{
             mapped_at_creation: false,
         });
         let sampler = device.create_sampler(&wgpu::wgt::SamplerDescriptor::default());
+        let msaa_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("MSAA Color Texture"),
+            size: wgpu::Extent3d {
+                width: config.width,
+                height: config.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 4,
+            dimension: wgpu::TextureDimension::D2,
+            format: config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let msaa_view = msaa_texture.create_view(&wgpu::TextureViewDescriptor::default());
+
         let depth_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Depth Texture"),
             size: wgpu::Extent3d {
@@ -255,9 +278,9 @@ struct Out{
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
-            sample_count: 1,
+            sample_count: 4,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Depth32Float, // Must match pipeline's depth_stencil format
+            format: wgpu::TextureFormat::Depth32Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -282,6 +305,12 @@ struct Out{
                 },
             ],
         });
+
+        let copy_command_encoder = Some(device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor {
+                label: Some("copy Encoder"),
+            },
+        ));
         Ok(Self {
             surface,
             device,
@@ -289,7 +318,6 @@ struct Out{
             config,
             window,
             pipline,
-            // default_pipline_descriptor: render_pipline_descriptor,
             default_vs_shader: vs_shader.into(),
             default_fs_shader: fs_shader.into(),
             fs_module: fs_module.clone(),
@@ -304,6 +332,9 @@ struct Out{
             sampler,
             depth_texture,
             depth_view,
+            msaa_texture,
+            msaa_view,
+            copy_command_encoder,
         })
     }
 
@@ -314,17 +345,35 @@ struct Out{
         self.config.width = width;
         self.config.height = height;
         self.surface.configure(&self.device, &self.config);
+
+        let size = wgpu::Extent3d {
+            width: self.config.width,
+            height: self.config.height,
+            depth_or_array_layers: 1,
+        };
+
+        self.msaa_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("MSAA Color Texture"),
+            size,
+            mip_level_count: 1,
+            sample_count: 4,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.msaa_view = self
+            .msaa_texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
         self.depth_texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Depth Texture"),
-            size: wgpu::Extent3d {
-                width: self.config.width,
-                height: self.config.height,
-                depth_or_array_layers: 1,
-            },
+            size,
             mip_level_count: 1,
-            sample_count: 1,
+            sample_count: 4,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Depth32Float, // Must match pipeline's depth_stencil format
+            format: wgpu::TextureFormat::Depth32Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -335,7 +384,6 @@ struct Out{
     }
 
     pub fn render_start(&mut self) {
-        // self.current_surface_texture = Some();
         match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) => {
                 self.current_surface_texture = Some(frame);
@@ -379,44 +427,49 @@ struct Out{
                 label: Some("Render Encoder"),
             },
         ));
+        self.copy_command_encoder = Some(self.device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor {
+                label: Some("Copy Encoder"),
+            },
+        ));
 
-        self.render_pass = Some(
-            self.render_command_encoder
-                .as_mut()
-                .expect("the command encoder must be initialized by the draw_start call")
-                .begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("Render Pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: self
-                            .current_frame
-                            .as_ref()
-                            .expect("current frame must be initialized by the draw_start call"),
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color {
-                                r: 0.6,
-                                g: 0.15,
-                                b: 0.15,
-                                a: 1.0,
+        self.render_pass =
+            Some(
+                self.render_command_encoder
+                    .as_mut()
+                    .expect("the command encoder must be initialized by the draw_start call")
+                    .begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("Render Pass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: &self.msaa_view,
+                            resolve_target: Some(self.current_frame.as_ref().expect(
+                                "current frame must be initialized by the draw_start call",
+                            )),
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color {
+                                    r: 0.6,
+                                    g: 0.15,
+                                    b: 0.15,
+                                    a: 1.0,
+                                }),
+                                store: wgpu::StoreOp::Store,
+                            },
+                            depth_slice: None,
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &self.depth_view,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(1.0),
+                                store: wgpu::StoreOp::Store,
                             }),
-                            store: wgpu::StoreOp::Store,
-                        },
-                        depth_slice: None,
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &self.depth_view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Store,
+                            stencil_ops: None,
                         }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                })
-                .forget_lifetime(),
-        );
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    })
+                    .forget_lifetime(),
+            );
         self.render_pass
             .as_mut()
             .expect("expected render pass")
@@ -425,19 +478,25 @@ struct Out{
             .as_mut()
             .expect("expected render pass")
             .set_bind_group(1, &self.cam_bind_group, &[]);
-        // render_pass.draw(0..3, 0..1);
     }
 
     pub fn render_end(&mut self) {
         {
             self.render_pass.take().expect("expected the render pass")
         };
-        self.queue.submit(std::iter::once(
-            self.render_command_encoder
-                .take()
-                .expect("the command encoder must be initialized by the draw_start call")
-                .finish(),
-        ));
+        self.queue.submit(
+            [
+                self.copy_command_encoder
+                    .take()
+                    .expect("the copy command encoder must be initialized by the draw_start call")
+                    .finish(),
+                self.render_command_encoder
+                    .take()
+                    .expect("the render command encoder must be initialized by the draw_start call")
+                    .finish(),
+            ]
+            .into_iter(),
+        );
         self.queue.present(
             self.current_surface_texture
                 .take()
@@ -468,8 +527,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // test0();
     // test1();
     let (sdl_context, video, mut app, mut event_pump) = init();
-    let mut model = Modelx32::new(&app);
-    model.load_one_model(&app, "./models/911.glb");
+
+    let mut batches: Vec<Modelx32> = vec![Modelx32::new(&app)];
+    let mut src = batches[0].load_one_model(&app, "./models/rubiks_cube.glb");
+
     'running: loop {
         for event in event_pump.poll_iter() {
             match event {
@@ -526,48 +587,84 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 )) * f32x32::splat(10.0 / 30.0),
             );
         }
+        let mut mask = mask32x32::splat(false);
+        mask.set(src as usize, true);
         // model
         if keys.is_scancode_pressed(Scancode::I) {
-            model.positions = model.positions.add(
-                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+            batches.last_mut().expect("expected model").positions =
+                batches.last_mut().expect("expected model").positions.add(
+                    Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
         }
         if keys.is_scancode_pressed(Scancode::L) {
-            model.positions = model.positions.add(
-                Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+            batches.last_mut().expect("expected model").positions =
+                batches.last_mut().expect("expected model").positions.add(
+                    Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
         }
         if keys.is_scancode_pressed(Scancode::J) {
-            model.positions = model.positions.add(
-                Vec3f32x32::new(f32x32::splat(-1.0), f32x32::splat(0.0), f32x32::splat(0.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+            batches.last_mut().expect("expected model").positions =
+                batches.last_mut().expect("expected model").positions.add(
+                    Vec3f32x32::new(f32x32::splat(-1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
         }
         if keys.is_scancode_pressed(Scancode::K) {
-            model.positions = model.positions.add(
-                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(-1.0), f32x32::splat(0.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+            batches.last_mut().expect("expected model").positions =
+                batches.last_mut().expect("expected model").positions.add(
+                    Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(-1.0), f32x32::splat(0.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
         }
-        if keys.is_scancode_pressed(Scancode::M) {
-            model.rotation = model.rotation.add(
-                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(1.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+        for batch in &mut batches {
+            if keys.is_scancode_pressed(Scancode::M) {
+                batch.rotation = batch.rotation.add(
+                    Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(1.0))
+                        * f32x32::splat(10.0 / 30.0),
+                );
+            }
+            if keys.is_scancode_pressed(Scancode::N) {
+                batch.rotation = batch.rotation.add(
+                    Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                        * f32x32::splat(10.0 / 30.0),
+                );
+            }
+            if keys.is_scancode_pressed(Scancode::B) {
+                batch.rotation = batch.rotation.add(
+                    Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                        * f32x32::splat(10.0 / 30.0),
+                );
+            }
         }
-        if keys.is_scancode_pressed(Scancode::N) {
-            model.rotation = model.rotation.add(
-                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+        if keys.is_scancode_pressed(Scancode::G) {
+            batches.last_mut().expect("expected model").scal =
+                batches.last_mut().expect("expected model").scal.add(
+                    Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
         }
-        if keys.is_scancode_pressed(Scancode::B) {
-            model.rotation = model.rotation.add(
-                Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
-                    * f32x32::splat(10.0 / 30.0),
-            );
+        if keys.is_scancode_pressed(Scancode::F) {
+            batches.last_mut().expect("expected model").scal =
+                batches.last_mut().expect("expected model").scal.add(
+                    Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
+        }
+        if keys.is_scancode_pressed(Scancode::H) {
+            batches.last_mut().expect("expected model").scal =
+                batches.last_mut().expect("expected model").scal.add(
+                    Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(1.0))
+                        * mask
+                        * f32x32::splat(10.0 / 30.0),
+                );
         }
 
         let (w, h) = app.window.size();
@@ -576,13 +673,26 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         app.render_start();
-        //  let model_index = 0;
-        // let vertex_arr = model.get_vertices(0);
-        //  println!("vertices.len: {:#?}", vertex_arr.len());
-        //drawing happen here
-        model.draw(&mut app, 0);
+        if keys.is_scancode_pressed(Scancode::C) {
+            match batches
+                .last_mut()
+                .expect("expected the model")
+                .clone_model(src, &mut app)
+            {
+                CloneResult::InModel(index) => src = index,
+                CloneResult::InNewModel(new_batch) => {
+                    batches.push(new_batch);
+                    src = 0;
+                }
+                _ => {}
+            }
+        }
+        for batch in &mut batches {
+            for i in 0..32 {
+                batch.draw(&mut app, i);
+            }
+        }
         app.render_end();
-        // return Ok(());
     }
 
     Ok(())

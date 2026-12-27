@@ -2,7 +2,7 @@ use crate::renderer::{init::App, models::TextureFormat::Rgb};
 use bytemuck::{cast_slice, Pod, Zeroable};
 use sdl3::mouse::SystemCursor::No;
 use std::{ops::Index, simd::prelude::*};
-use wgpu::{util::DeviceExt, BindGroup, Buffer, RenderPipelineDescriptor};
+use wgpu::{util::DeviceExt, BindGroup, Buffer, Origin2d, Origin3d, RenderPipelineDescriptor};
 use SIMD_GameDeve_Math_Lib::{
     math::scalar::{matrix::Mat4, vec::Vec3},
     *,
@@ -18,6 +18,7 @@ pub struct Texture {
     h: u32,
     format: TextureFormat,
     texture_buf: Option<wgpu::Texture>,
+    path: String,
 }
 
 impl Texture {
@@ -28,6 +29,59 @@ impl Texture {
             h: 0,
             format: Rgb,
             texture_buf: None,
+            path: "".into(),
+        }
+    }
+
+    pub fn clone(&self, app: &mut App) -> Self {
+        let texture_clone = Some(app.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(&format!("Texture for {}", self.path)),
+            size: wgpu::Extent3d {
+                width: self.w,
+                height: self.h,
+                depth_or_array_layers: 1,
+            },
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        }));
+
+        app.copy_command_encoder
+            .as_mut()
+            .expect("expected copy encoder")
+            .copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: self.texture_buf.as_ref().expect("expected texture"),
+                    mip_level: 0,
+                    origin: Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: texture_clone.as_ref().expect("expected texture"),
+                    mip_level: 0,
+                    origin: Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: self.w,
+                    height: self.h,
+                    depth_or_array_layers: 1,
+                },
+            );
+        Texture {
+            texture_colors: self.texture_colors.clone(),
+            w: self.w,
+            h: self.h,
+            format: self.format,
+            texture_buf: texture_clone,
+            path: self.path.clone(),
         }
     }
 
@@ -41,6 +95,7 @@ impl Texture {
         app: &App,
     ) {
         self.texture_colors = colors.into();
+        println!("w: {w}, h: {h}");
         self.w = w;
         self.h = h;
         self.format = colors_format;
@@ -54,7 +109,8 @@ impl Texture {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_DST,
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::COPY_SRC,
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -102,10 +158,28 @@ pub fn test1() {
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct UV(pub Simd<f32, 32>, pub Simd<f32, 32>);
 
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Pod, Zeroable)]
-pub struct ModelUniform {
-    mat: Mat4<f32>,
+fn copy_lane(s: &f32x32, d: &mut f32x32, src: usize, dst: usize) {
+    d[dst] = s[src];
+}
+pub enum CloneResult {
+    InModel(u8),
+    InNewModel(Modelx32),
+    Error,
+}
+struct SlotData {
+    vertices: Vec<Vec3f32x32>,
+    tex_coords: Vec<UV>,
+    indecies: Vec<u32x32>,
+    vertex_count: u32,
+    index_count: u32,
+    pos: (f32, f32, f32),
+    rot: (f32, f32, f32),
+    scal: (f32, f32, f32),
+    vertex_buf: wgpu::Buffer,
+    tex_buf: wgpu::Buffer,
+    index_buf: wgpu::Buffer,
+    uniform_buf: wgpu::Buffer,
+    texture: Texture,
 }
 
 pub struct Modelx32 {
@@ -115,9 +189,6 @@ pub struct Modelx32 {
     texture: [Texture; 32],
     model_mat4: Mat4f32x32,
     uniform_buf: [Option<Buffer>; 32],
-    // pipline_id: [RenderPipelineDescriptor<'static>; 32],
-    vertex_shader: [String; 32],
-    fragment_shader: [String; 32],
     filled_models: [bool; 32],
     tex_coords: [Vec<UV>; 32],
     tex_buf: [Option<Buffer>; 32],
@@ -134,24 +205,6 @@ impl Modelx32 {
     pub fn new(renderer: &App) -> Modelx32 {
         let textures: Vec<Texture> = (0..32).map(|_| Texture::new_empty()).collect();
         let textures: [Texture; 32] = textures
-            .try_into()
-            .expect("textures must be with 32 elements size");
-        // let pipline_descriptors: Vec<RenderPipelineDescriptor> = (0..32)
-        //     .map(|_| renderer.default_pipline_descriptor.clone())
-        //     .collect();
-        // let pipline_descriptors = pipline_descriptors
-        //     .try_into()
-        //     .expect("pipline_descriptors must be 32 elements in size");
-        let vs_shaders: Vec<String> = (0..32)
-            .map(|_| renderer.default_vs_shader.clone())
-            .collect();
-        let vs_shaders: [String; 32] = vs_shaders
-            .try_into()
-            .expect("textures must be with 32 elements size");
-        let fs_shaders: Vec<String> = (0..32)
-            .map(|_| renderer.default_fs_shader.clone())
-            .collect();
-        let fs_shaders: [String; 32] = fs_shaders
             .try_into()
             .expect("textures must be with 32 elements size");
 
@@ -194,9 +247,7 @@ impl Modelx32 {
             scal: Vec3f32x32::new_one(f32x32::splat(1.0)),
             texture: textures,
             model_mat4: Mat4f32x32::identity(),
-            // pipline_id: pipline_descriptors,
-            vertex_shader: vs_shaders,
-            fragment_shader: fs_shaders,
+
             filled_models: [false; 32],
             vertices,
             vertex_count: [0; 32],
@@ -209,6 +260,239 @@ impl Modelx32 {
             tex_buf,
             uniform_buf,
         }
+    }
+    /// Read `src_model[src]`, create fresh GPU buffers, GPU-to-GPU copy, return a bundle.
+    fn extract_slot_data(src_model: &Modelx32, src: usize, app: &mut App) -> SlotData {
+        assert!(src_model.filled_models[src], "source slot is empty");
+
+        // --- CPU metadata ---
+        let vertices = src_model.vertices[src].clone();
+        let tex_coords = src_model.tex_coords[src].clone();
+        let indecies = src_model.indecies[src].clone();
+        let vertex_count = src_model.vertex_count[src];
+        let index_count = src_model.index_count[src];
+
+        // --- per-lane scalars ---
+        let pos = (
+            src_model.positions.x()[src],
+            src_model.positions.y()[src],
+            src_model.positions.z()[src],
+        );
+        let rot = (
+            src_model.rotation.x()[src],
+            src_model.rotation.y()[src],
+            src_model.rotation.z()[src],
+        );
+        let scal = (
+            src_model.scal.x()[src],
+            src_model.scal.y()[src],
+            src_model.scal.z()[src],
+        );
+
+        // --- sizes ---
+        let v_size = src_model.vertex_buf[src].as_ref().unwrap().size();
+        let tc_size = src_model.tex_buf[src].as_ref().unwrap().size();
+        let ix_size = src_model.index_buf[src].as_ref().unwrap().size();
+
+        // --- new GPU buffers (COPY_DST for write, COPY_SRC so they can be cloned again) ---
+        let vertex_buf = app.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Cloned vertex buffer"),
+            size: v_size,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let tex_buf = app.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Cloned texcoord buffer"),
+            size: tc_size,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let index_buf = app.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Cloned index buffer"),
+            size: ix_size,
+            usage: wgpu::BufferUsages::INDEX
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let uniform_buf = app.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Cloned uniform buffer"),
+            size: 16 * 4,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        // --- GPU-to-GPU copies ---
+        {
+            let encoder = app
+                .copy_command_encoder
+                .as_mut()
+                .expect("expected copy encoder");
+            encoder.copy_buffer_to_buffer(
+                src_model.vertex_buf[src].as_ref().unwrap(),
+                0,
+                &vertex_buf,
+                0,
+                v_size,
+            );
+            encoder.copy_buffer_to_buffer(
+                src_model.tex_buf[src].as_ref().unwrap(),
+                0,
+                &tex_buf,
+                0,
+                tc_size,
+            );
+            encoder.copy_buffer_to_buffer(
+                src_model.index_buf[src].as_ref().unwrap(),
+                0,
+                &index_buf,
+                0,
+                ix_size,
+            );
+        }
+
+        // --- GPU-to-GPU texture copy ---
+        let texture = src_model.texture[src].clone(app);
+
+        SlotData {
+            vertices,
+            tex_coords,
+            indecies,
+            vertex_count,
+            index_count,
+            pos,
+            rot,
+            scal,
+            vertex_buf,
+            tex_buf,
+            index_buf,
+            uniform_buf,
+            texture,
+        }
+    }
+
+    /// Write `data` into slot `dst` and build the bind group.
+    fn install_slot_data(&mut self, dst: usize, data: SlotData, app: &mut App) {
+        self.vertices[dst] = data.vertices;
+        self.tex_coords[dst] = data.tex_coords;
+        self.indecies[dst] = data.indecies;
+        self.vertex_count[dst] = data.vertex_count;
+        self.index_count[dst] = data.index_count;
+
+        // Per-lane scalars — rebuild the SIMD vectors with the new lane values.
+        let mut x = *self.positions.x();
+        x[dst] = data.pos.0;
+        let mut y = *self.positions.y();
+        y[dst] = data.pos.1;
+        let mut z = *self.positions.z();
+        z[dst] = data.pos.2;
+        self.positions = Vec3f32x32::new(x, y, z);
+
+        let mut x = *self.rotation.x();
+        x[dst] = data.rot.0;
+        let mut y = *self.rotation.y();
+        y[dst] = data.rot.1;
+        let mut z = *self.rotation.z();
+        z[dst] = data.rot.2;
+        self.rotation = Vec3f32x32::new(x, y, z);
+
+        let mut x = *self.scal.x();
+        x[dst] = data.scal.0;
+        let mut y = *self.scal.y();
+        y[dst] = data.scal.1;
+        let mut z = *self.scal.z();
+        z[dst] = data.scal.2;
+        self.scal = Vec3f32x32::new(x, y, z);
+
+        self.vertex_buf[dst] = Some(data.vertex_buf);
+        self.tex_buf[dst] = Some(data.tex_buf);
+        self.index_buf[dst] = Some(data.index_buf);
+        self.uniform_buf[dst] = Some(data.uniform_buf);
+        self.texture[dst] = data.texture;
+
+        self.bind_group[dst] = Some(
+            app.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Cloned bind group"),
+                layout: &app.pipline.get_bind_group_layout(0),
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.vertex_buf[dst].as_ref().unwrap(),
+                            offset: 0,
+                            size: None,
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.tex_buf[dst].as_ref().unwrap(),
+                            offset: 0,
+                            size: None,
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.uniform_buf[dst].as_ref().unwrap(),
+                            offset: 0,
+                            size: None,
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(
+                            &self.texture[dst]
+                                .texture_buf
+                                .as_ref()
+                                .unwrap()
+                                .create_view(&wgpu::TextureViewDescriptor::default()),
+                        ),
+                    },
+                ],
+            }),
+        );
+
+        self.filled_models[dst] = true;
+    }
+
+    pub fn copy_slot_in_place(&mut self, src: usize, dst: usize, app: &mut App) {
+        let data = Self::extract_slot_data(self, src, app); // &self borrow ends here
+        self.install_slot_data(dst, data, app); // &mut self borrow starts here
+    }
+
+    /// Create a fresh Modelx32 containing a clone of `src_model[src]` in slot 0.
+    pub fn copy_slot_from(src_model: &Modelx32, src: usize, app: &mut App) -> Modelx32 {
+        let mut new_model = Modelx32::new(app); // "the new function" → empty container
+        let data = Self::extract_slot_data(src_model, src, app);
+        new_model.install_slot_data(0, data, app); // "the other function" → fill slot 0
+        new_model
+    }
+    pub fn clone_model(&mut self, src_index: u8, app: &mut App) -> CloneResult {
+        let src = src_index as usize;
+        if src >= 32 || !self.filled_models[src] {
+            return CloneResult::Error;
+        }
+
+        // Prefer an existing empty slot.
+        if let Some(dst) = (0..32).find(|&i| !self.filled_models[i]) {
+            self.copy_slot_in_place(src, dst, app);
+            eprintln!(
+                "cloned slot {} -> slot {} (filled: {:?})",
+                src, dst, self.filled_models
+            );
+
+            return CloneResult::InModel(dst as u8);
+        }
+
+        // All 32 slots full → new Modelx32 with clone at slot 0.
+        eprintln!("cloned slot {} -> NEW Modelx32 slot 0", src);
+
+        CloneResult::InNewModel(Self::copy_slot_from(self, src, app))
     }
     pub fn get_vertices(&self, index: u8) -> Vec<Vec3<f32>> {
         let model = self;
@@ -238,6 +522,12 @@ impl Modelx32 {
         vertex_arr
     }
     pub fn draw(&mut self, app: &mut App, index: u8) {
+        if index > 31 {
+            return;
+        }
+        if self.filled_models[index as usize] == false {
+            return;
+        }
         self.model_mat4 =
             Mat4f32x32::translation(
                 *self.positions.x(),
@@ -489,7 +779,9 @@ impl Modelx32 {
                 Some(app.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(&format!("Vertex buffer for : {}", path)),
                     size: self.vertices[index as usize].len() as u64 * 4 * 3 * 32,
-                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    usage: wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::COPY_DST
+                        | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 }));
             app.queue.write_buffer(
@@ -504,7 +796,9 @@ impl Modelx32 {
                 Some(app.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(&format!("Vertex buffer for : {}", path)),
                     size: self.tex_coords[index as usize].len() as u64 * 4 * 2 * 32,
-                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                    usage: wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::COPY_DST
+                        | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 }));
             app.queue.write_buffer(
@@ -519,7 +813,9 @@ impl Modelx32 {
                 Some(app.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(&format!("uniform buffer for : {}", path)),
                     size: 16 * 4,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    usage: wgpu::BufferUsages::UNIFORM
+                        | wgpu::BufferUsages::COPY_DST
+                        | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 }));
 
@@ -576,7 +872,9 @@ impl Modelx32 {
                 &wgpu::util::BufferInitDescriptor {
                     label: Some("SIMD Index Buffer"),
                     contents: bytemuck::cast_slice(&self.indecies[index as usize]),
-                    usage: wgpu::BufferUsages::INDEX,
+                    usage: wgpu::BufferUsages::INDEX
+                        | wgpu::BufferUsages::COPY_DST
+                        | wgpu::BufferUsages::COPY_SRC,
                 },
             ));
         }
