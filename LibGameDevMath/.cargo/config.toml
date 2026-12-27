@@ -1,0 +1,5 @@
+[build]
+rustflags = [
+    "-C",
+    "target-feature=+avx,+avx2,+fma"
+]
