@@ -1,9 +1,12 @@
 use crate::renderer::{init::App, models::TextureFormat::Rgb};
-use bytemuck::cast_slice;
+use bytemuck::{cast_slice, Pod, Zeroable};
 use sdl3::mouse::SystemCursor::No;
 use std::{ops::Index, simd::prelude::*};
 use wgpu::{util::DeviceExt, BindGroup, Buffer, RenderPipelineDescriptor};
-use SIMD_GameDeve_Math_Lib::{math::scalar::vec::Vec3, *};
+use SIMD_GameDeve_Math_Lib::{
+    math::scalar::{matrix::Mat4, vec::Vec3},
+    *,
+};
 #[derive(Debug, Clone, Copy)]
 pub enum TextureFormat {
     Rgb,
@@ -99,12 +102,19 @@ pub fn test1() {
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct UV(pub Simd<f32, 32>, pub Simd<f32, 32>);
 
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct ModelUniform {
+    mat: Mat4<f32>,
+}
+
 pub struct Modelx32 {
     pub positions: Vec3f32x32,
-    pub rotation: Mat4f32x32,
+    pub rotation: Vec3f32x32,
     pub scal: Vec3f32x32,
     texture: [Texture; 32],
     model_mat4: Mat4f32x32,
+    uniform_buf: [Option<Buffer>; 32],
     // pipline_id: [RenderPipelineDescriptor<'static>; 32],
     vertex_shader: [String; 32],
     fragment_shader: [String; 32],
@@ -173,10 +183,14 @@ impl Modelx32 {
         let tex_buf: [Option<Buffer>; 32] = tex_buf
             .try_into()
             .expect("textures must be with 32 elements size");
+        let uniform_buf: Vec<Option<Buffer>> = (0..32).map(|_| None).collect();
+        let uniform_buf: [Option<Buffer>; 32] = uniform_buf
+            .try_into()
+            .expect("textures must be with 32 elements size");
 
         Modelx32 {
             positions: Vec3f32x32::new_one(f32x32::splat(0.0)),
-            rotation: Mat4f32x32::identity(),
+            rotation: Vec3f32x32::new_one(f32x32::splat(0.0)),
             scal: Vec3f32x32::new_one(f32x32::splat(1.0)),
             texture: textures,
             model_mat4: Mat4f32x32::identity(),
@@ -193,6 +207,7 @@ impl Modelx32 {
             bind_group,
             index_buf,
             tex_buf,
+            uniform_buf,
         }
     }
     pub fn get_vertices(&self, index: u8) -> Vec<Vec3<f32>> {
@@ -222,7 +237,21 @@ impl Modelx32 {
         }
         vertex_arr
     }
-    pub fn draw(&self, app: &mut App, index: u8) {
+    pub fn draw(&mut self, app: &mut App, index: u8) {
+        self.model_mat4 =
+            Mat4f32x32::translation(
+                *self.positions.x(),
+                *self.positions.y(),
+                *self.positions.z(),
+            ) * (Mat4f32x32::rot_xyz(*self.rotation.x(), *self.rotation.y(), *self.rotation.z())
+                * Mat4f32x32::scale(*self.scal.x(), *self.scal.y(), *self.scal.z()));
+        app.queue.write_buffer(
+            &self.uniform_buf[index as usize]
+                .as_ref()
+                .expect("expected uniform buffer"),
+            0,
+            cast_slice(&[self.model_mat4.index(index)]),
+        );
         app.render_pass
             .as_mut()
             .expect("expected render pass")
@@ -334,6 +363,7 @@ impl Modelx32 {
                         33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63,
                     ]
                 );
+
                 vertices.push(Vec3f32x32::new(x, y, z));
             }
             if vertex_arr.len() % 32 != 0 {
@@ -355,6 +385,22 @@ impl Modelx32 {
                     f32x32::load_or_default(y.as_slice()),
                     f32x32::load_or_default(z.as_slice()),
                 ));
+            }
+            let (min, max) = Self::get_aabb(&vertices);
+            let (min, max) = (
+                Vec3f32x32::new(
+                    f32x32::splat(*min.x()),
+                    f32x32::splat(*min.y()),
+                    f32x32::splat(*min.z()),
+                ),
+                Vec3f32x32::new(
+                    f32x32::splat(*max.x()),
+                    f32x32::splat(*max.y()),
+                    f32x32::splat(*max.z()),
+                ),
+            );
+            for v in &mut vertices {
+                *v = *v - (min + max) * f32x32::splat(0.5);
             }
 
             let tex_coord_arr: Vec<_> = (scene.models[0]
@@ -469,6 +515,14 @@ impl Modelx32 {
                 cast_slice(&self.tex_coords[index as usize]),
             );
 
+            self.uniform_buf[index as usize] =
+                Some(app.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(&format!("uniform buffer for : {}", path)),
+                    size: 16 * 4,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+
             self.bind_group[index as usize] = Some(
                 app.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some(&format!("bing group for : {}", path)),
@@ -495,7 +549,7 @@ impl Modelx32 {
                             }),
                         },
                         wgpu::BindGroupEntry {
-                            binding: 2,
+                            binding: 3,
                             resource: wgpu::BindingResource::TextureView(
                                 &self.texture[index as usize]
                                     .texture_buf
@@ -503,6 +557,16 @@ impl Modelx32 {
                                     .expect("msg")
                                     .create_view(&wgpu::TextureViewDescriptor::default()),
                             ),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: self.uniform_buf[index as usize]
+                                    .as_ref()
+                                    .expect("expected uniform buffer"),
+                                size: None,
+                                offset: 0,
+                            }),
                         },
                     ],
                 }),
@@ -518,5 +582,33 @@ impl Modelx32 {
         }
         self.filled_models[index as usize] = true;
         index
+    }
+
+    pub fn get_aabb(v: &Vec<Vec3f32x32>) -> (Vec3<f32>, Vec3<f32>) {
+        // (min, max)
+        let mut min = Vec3::new(
+            v[0].x().reduce_min(),
+            v[0].y().reduce_min(),
+            v[0].z().reduce_min(),
+        );
+        let mut max = Vec3::new(
+            v[0].x().reduce_max(),
+            v[0].y().reduce_max(),
+            v[0].z().reduce_max(),
+        );
+
+        for i in 1..v.len() {
+            min = Vec3::new(
+                min.x().min(v[i].x().reduce_min()),
+                min.y().min(v[i].y().reduce_min()),
+                min.z().min(v[i].z().reduce_min()),
+            );
+            max = Vec3::new(
+                max.x().max(v[i].x().reduce_max()),
+                max.y().max(v[i].y().reduce_max()),
+                max.z().max(v[i].z().reduce_max()),
+            );
+        }
+        (min, max)
     }
 }

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::ops::Index;
+use std::ops::{Add, Index};
 
 use crate::renderer::camera::Camera;
 use crate::renderer::models::*;
@@ -131,10 +131,17 @@ struct Camera {
     look_at: Vec3f32x32,
 }
 
+struct Model{
+    mat: mat4x4<f32>,
+}
+
 @group(0) @binding(0)
 var<storage, read> positions: array<Vec3f32x32>;
 @group(0) @binding(1)
 var<storage, read> uv: array<UVf32x32>;
+@group(0) @binding(2)
+var<uniform> model: Model;
+
 @group(1) @binding(0) 
 var<storage, read> cam: Camera;
 
@@ -164,9 +171,9 @@ fn load_uv(v: UVf32x32, lane: u32) -> vec2<f32> {
 
     let proj = load_mat4(cam.prespective_mat, 0u);
     let view = load_mat4(cam.view_mat, 0u);
-    let pos  = load_vec3(positions[chunk_idx], lane_idx) - vec3<f32>(0.0, 0.0, 10.0);
+    let pos  = load_vec3(positions[chunk_idx], lane_idx);
 
-    out.pos = proj * view * vec4<f32>(pos, 1.0);
+    out.pos = proj * view * model.mat * vec4<f32>(pos, 1.0);
     out.uv = load_uv(uv[chunk_idx], lane_idx);
     return out;
 }
@@ -178,7 +185,7 @@ fn load_uv(v: UVf32x32, lane: u32) -> vec2<f32> {
 
         let fs_shader = "
 @group(1) @binding(1) var Sampler: sampler;
-@group(0) @binding(2) var Texture: texture_2d<f32>;
+@group(0) @binding(3) var Texture: texture_2d<f32>;
 struct Out{
     @builtin(position) pos: vec4f,
     @location(0) uv: vec2f,
@@ -519,6 +526,50 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 )) * f32x32::splat(10.0 / 30.0),
             );
         }
+        // model
+        if keys.is_scancode_pressed(Scancode::I) {
+            model.positions = model.positions.add(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::L) {
+            model.positions = model.positions.add(
+                Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::J) {
+            model.positions = model.positions.add(
+                Vec3f32x32::new(f32x32::splat(-1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::K) {
+            model.positions = model.positions.add(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(-1.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::M) {
+            model.rotation = model.rotation.add(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(0.0), f32x32::splat(1.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::N) {
+            model.rotation = model.rotation.add(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::B) {
+            model.rotation = model.rotation.add(
+                Vec3f32x32::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0))
+                    * f32x32::splat(10.0 / 30.0),
+            );
+        }
+
         let (w, h) = app.window.size();
         if w != app.config.width || h != app.config.height {
             app.resize(w, h);

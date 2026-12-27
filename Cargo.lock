@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "SIMD_GameDeve_Math_Lib"
 version = "0.1.0"
-source = "git+https://github.com/Majid-Abdelilah/LibGameDevMath#599ce34c879433338b56fd7c19066d61b9393fbe"
+source = "git+https://github.com/Majid-Abdelilah/LibGameDevMath#b790ff8d39d303c4dc17e44bdbf287586ffd74b6"
 dependencies = [
  "bytemuck",
 ]
@@ -1173,9 +1173,9 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.109"
+version = "1.0.112"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34611df00ec4384840ce3db3961b9140195898b223594a99760834a95c39a2b0"
+checksum = "98498feb02bb59e43915480cf71e8e2f2fa2e787c29705f563aab7b4a7916263"
 dependencies = [
  "unicode-ident",
 ]

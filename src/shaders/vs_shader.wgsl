@@ -25,10 +25,17 @@ struct Camera {
     look_at: Vec3f32x32,
 }
 
+struct Model{
+    mat: mat4x4<f32>,
+}
+
 @group(0) @binding(0)
 var<storage, read> positions: array<Vec3f32x32>;
 @group(0) @binding(1)
 var<storage, read> uv: array<UVf32x32>;
+@group(0) @binding(3)
+var<uniform> model: Model;
+
 @group(1) @binding(0) 
 var<storage, read> cam: Camera;
 
@@ -63,11 +70,4 @@ fn load_uv(v: UVf32x32, lane: u32) -> vec2<f32> {
     out.pos = proj * view * vec4<f32>(pos, 1.0);
     out.uv = load_uv(uv[chunk_idx], lane_idx);
     return out;
-}
-
-@group(1) @binding(1) var Sampler: sampler;
-@group(0) @binding(2) var Texture: texture_2d<f32>;
-
-@fragment fn fs(input: Out) -> @location(0) vec4f {
-    return textureSample(Texture, Sampler, input.uv);
 }
