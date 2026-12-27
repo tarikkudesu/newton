@@ -2,7 +2,7 @@ use super::mpr::mpr;
 use crate::body::{RigidBody3D, RigidBodyShape3D};
 use crate::math::safe_normalize;
 use crate::world::{Collision3D, World};
-use glam::Vec3;
+use simplemath::Vec3;
 
 type Contact = (Vec3, Vec3, f32);
 

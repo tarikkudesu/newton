@@ -1,16 +1,8 @@
-#![feature(portable_simd)]
 mod body;
 mod collision;
 mod joint;
 mod math;
-mod obj;
 mod world;
-
-pub mod renderer;
-
-pub use glam::{Mat3, Quat, Vec3};
-
-pub use obj::load_obj_vertices;
 
 pub use body::{
     rigid_body_3d_position,
@@ -19,6 +11,7 @@ pub use body::{
     rigid_body_3d_dimensions,
     rigid_body_3d_angular_velocity,
 };
+
 pub use body::{
     RigidBody3D,
     RigidBodyType3D,
@@ -51,6 +44,7 @@ pub use world::{
     start_world,
     destroy_world,
     set_world_gravity,
+    get_frame_time,
     set_world_time,
     stop_world,
 };

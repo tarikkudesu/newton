@@ -1,4 +1,4 @@
-use glam::{Mat3, Quat, Vec3};
+use simplemath::{Mat3, Quat, Vec3};
 
 pub(crate) fn world_inverse_inertia(local: Mat3, rotation: Quat) -> Mat3 {
     let basis = Mat3::from_quat(rotation);

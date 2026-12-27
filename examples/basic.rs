@@ -1,32 +1,68 @@
-use macroquad::prelude as mq;
 
-use newton::{
+use newton_physics::{
     apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d,
     create_sphere_rigid_body_3d, get_rigid_body_3d, init_world, rigid_body_3d_dimensions,
-    rigid_body_3d_position, rigid_body_3d_rotation, start_world, world_loop, Quat, RigidBody3D,
-    RigidBodyType3D::Dynamic, Vec3,
+    rigid_body_3d_position, rigid_body_3d_rotation, start_world, world_loop, RigidBody3D,
+    RigidBodyType3D::Dynamic, get_frame_time
 };
 
-fn to_mq(v: Vec3) -> mq::Vec3 {
-    mq::vec3(v.x, v.y, v.z)
+use simplemath::{Vec3, Quat};
+
+use newton_renderer::{init, Event, Keycode, Models};
+
+fn set_mesh_transform(
+    models: &mut Models,
+    mesh: u8,
+    position: [f32; 3],
+    rotation_xyz: [f32; 3],
+    scale: [f32; 3],
+) {
+    let lane = usize::from(mesh);
+
+    models.positions.x_mut()[lane] = position[0];
+    models.positions.y_mut()[lane] = position[1];
+    models.positions.z_mut()[lane] = position[2];
+
+    models.rotation.x_mut()[lane] = rotation_xyz[0];
+    models.rotation.y_mut()[lane] = rotation_xyz[1];
+    models.rotation.z_mut()[lane] = rotation_xyz[2];
+
+    models.scal.x_mut()[lane] = scale[0];
+    models.scal.y_mut()[lane] = scale[1];
+    models.scal.z_mut()[lane] = scale[2];
 }
 
-fn draw_box_body(body: &RigidBody3D) {
-    let position = to_mq(rigid_body_3d_position(body));
-    let size = to_mq(rigid_body_3d_dimensions(body));
-    let rotation = rigid_body_3d_rotation(body);
-    let rotation = mq::Quat::from_xyzw(rotation.x, rotation.y, rotation.z, rotation.w);
-    let transform = mq::Mat4::from_rotation_translation(rotation, position);
+fn set_body_mesh_transform(models: &mut Models, mesh: u8, body: &RigidBody3D, scale: [f32; 3]) {
+    let position = rigid_body_3d_position(body);
+    let q = rigid_body_3d_rotation(body);
 
-    let gl = unsafe { mq::get_internal_gl() };
-    gl.quad_gl.push_model_matrix(transform);
-    mq::draw_cube(mq::Vec3::ZERO, size, None, mq::ORANGE);
-    mq::draw_cube_wires(mq::Vec3::ZERO, size, mq::BLACK);
-    gl.quad_gl.pop_model_matrix();
+    // Extract angles for Rz * Ry * Rx from the quaternion's rotation matrix.
+    let r00 = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+    let r10 = 2.0 * (q.x * q.y + q.w * q.z);
+    let r20 = 2.0 * (q.x * q.z - q.w * q.y);
+    let cos_y = r00.hypot(r10);
+    let y = (-r20).atan2(cos_y);
+    let (x, z) = if cos_y > 1e-6 {
+        let r21 = 2.0 * (q.y * q.z + q.w * q.x);
+        let r22 = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+        (r21.atan2(r22), r10.atan2(r00))
+    } else {
+        // At Y = ±90°, choose Z = 0 and put the combined rotation in X.
+        let r11 = 1.0 - 2.0 * (q.x * q.x + q.z * q.z);
+        let r12 = 2.0 * (q.y * q.z - q.w * q.x);
+        ((-r12).atan2(r11), 0.0)
+    };
+
+    set_mesh_transform(
+        models,
+        mesh,
+        [position.x, position.y, position.z],
+        [x, y, z],
+        scale,
+    );
 }
 
-#[macroquad::main("Newton block fort")]
-async fn main() {
+fn main() {
     let mut world = init_world();
     create_plane_rigid_body_3d(&mut world, Vec3::Y, 0.0);
 
@@ -63,14 +99,8 @@ async fn main() {
     let mut projectile_ids = Vec::new();
     let mut projectile_timer = 0.0;
 
-    let target = mq::vec3(-1.6, 2.0, 0.0);
-    let mut yaw = 1.8_f32;
-    let mut pitch = 0.27_f32;
-    let mut distance = 17.0_f32;
-    let mut last_mouse = mq::mouse_position();
-
     loop {
-        let frame_time = mq::get_frame_time();
+        let frame_time = get_frame_time(&mut world);
         projectile_timer += frame_time;
         if projectile_timer >= projectile_interval && projectile_ids.len() < projectile_total {
             projectile_timer = 0.0;
@@ -90,45 +120,6 @@ async fn main() {
 
         world_loop(&mut world, frame_time);
 
-        mq::clear_background(mq::Color::new(0.1, 0.1, 0.15, 1.0));
-
-        let mouse = mq::mouse_position();
-        if mq::is_mouse_button_down(mq::MouseButton::Left) {
-            yaw += (mouse.0 - last_mouse.0) * 0.005;
-            pitch = (pitch + (mouse.1 - last_mouse.1) * 0.005).clamp(-1.5, 1.5);
-        }
-        last_mouse = mouse;
-        let (_, wheel_y) = mq::mouse_wheel();
-        if wheel_y != 0.0 {
-            distance = (distance - wheel_y.signum() * 0.8).clamp(2.0, 40.0);
-        }
-
-        let position = target
-            + mq::vec3(
-                pitch.cos() * yaw.cos(),
-                pitch.sin(),
-                pitch.cos() * yaw.sin(),
-            ) * distance;
-        mq::set_camera(&mq::Camera3D {
-            position,
-            target,
-            up: mq::Vec3::Y,
-            ..Default::default()
-        });
-
-        for &id in &boxes {
-            if let Some(body) = get_rigid_body_3d(&world, id) {
-                draw_box_body(body);
-            }
-        }
-
-        for &id in &projectile_ids {
-            if let Some(body) = get_rigid_body_3d(&world, id) {
-                let position = to_mq(rigid_body_3d_position(body));
-                mq::draw_sphere(position, projectile_radius, None, mq::SKYBLUE);
-            }
-        }
-
-        mq::next_frame().await;
+        //draw
     }
 }

@@ -1,6 +1,6 @@
 use crate::body::{RigidBody3D};
 use crate::world::{Collision3D, World};
-use glam::Vec3;
+use simplemath::Vec3;
 
 pub(crate) fn collision_response(world: &mut World, collision: &Collision3D) {
     let i = collision.first_rigid_body_index;

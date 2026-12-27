@@ -8,7 +8,7 @@ use super::helpers::{
     MinkowskiSupportData,
     SupportMap,
 };
-use glam::Vec3;
+use simplemath::Vec3;
 
 const TOLERANCE: f32 = 1e-4;
 const NORMAL_TOLERANCE: f32 = 1e-6;

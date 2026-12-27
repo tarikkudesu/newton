@@ -1,5 +1,5 @@
 use crate::body::{RigidBody3D, RigidBodyShape3D};
-use glam::Vec3;
+use simplemath::Vec3;
 
 pub(crate) trait SupportMap {
     fn interior_point(&self) -> Vec3;

@@ -11,8 +11,9 @@ use crate::body::{
 };
 use crate::joint::solve_ball_joint;
 use crate::collision::{collision_detection, collision_response};
-use glam::{Mat3, Quat, Vec3};
+use simplemath::{Mat3, Quat, Vec3};
 use std::sync::Arc;
+use std::time::Instant;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Collision3D {
@@ -31,6 +32,7 @@ pub struct World {
     time_scale:                     f32,
     fixed_time_step:                f32,
     accumulated_time:               f32,
+    last_frame_at:                  Option<Instant>,
     collisions:                     Vec<Collision3D>,
     joints:                         Vec<BallJoint3d>,
     pub(crate) world_objects:       Vec<RigidBody3D>,
@@ -73,6 +75,7 @@ pub fn init_world() -> World {
         fixed_time_step: 1.0 / 120.0,
         world_objects: Vec::new(),
         collisions: Vec::new(),
+        last_frame_at: None,
         joints: Vec::new(),
     }
 }
@@ -82,10 +85,14 @@ pub fn destroy_world(world: &mut World) {
     world.collisions.clear();
     world.world_objects.clear();
     world.accumulated_time = 0.0;
+    world.last_frame_at = None;
     world.running = false;
 }
 
 pub fn start_world(world: &mut World) {
+    if !world.running {
+        world.last_frame_at = None;
+    }
     world.running = true;
 }
 pub fn stop_world(world: &mut World) {
@@ -116,6 +123,17 @@ pub fn world_loop(world: &mut World, frame_time: f32) {
         world.time += world.fixed_time_step;
         world.accumulated_time -= world.fixed_time_step;
     }
+}
+
+pub fn get_frame_time(world: &mut World) -> f32 {
+    let now = Instant::now();
+    let frame_time = if let Some(previous) = world.last_frame_at {
+        (now - previous).as_secs_f32()
+    } else {
+        0.0
+    };
+    world.last_frame_at = Some(now);
+    frame_time
 }
 
 fn new_body(kind: RigidBodyType3D, shape: RigidBodyShape3D, position: Vec3, rotation: Quat, mass: f32, inverse_inertia: Mat3) -> RigidBody3D {

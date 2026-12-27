@@ -1,5 +1,5 @@
 use crate::math::world_inverse_inertia;
-use glam::{Mat3, Quat, Vec3};
+use simplemath::{Mat3, Quat, Vec3};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -469,7 +469,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // test1();
     let (sdl_context, video, mut app, mut event_pump) = init();
     let mut model = Modelx32::new(&app);
-    model.load_one_model(&app, "./models/rubiks_cube.glb");
+    model.load_one_model(&app, "./models/911.glb");
     'running: loop {
         for event in event_pump.poll_iter() {
             match event {
