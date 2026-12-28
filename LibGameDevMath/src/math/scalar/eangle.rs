@@ -70,10 +70,14 @@ impl EAngle<f32x32> {
     }
 
     pub fn to_vec3(&self) -> Vec3<f32x32> {
+        let deg_to_rad = f32x32::splat(std::f32::consts::PI / 180.0);
+        let pitch = self.pitch * deg_to_rad;
+        let yaw = self.yaw * deg_to_rad;
+
         Vec3::new(
-            self.yaw.cos() * self.pitch.cos(),
-            self.pitch.sin(),
-            self.yaw.sin() * self.pitch.cos(),
+            yaw.cos() * pitch.cos(),
+            pitch.sin(),
+            yaw.sin() * pitch.cos(),
         )
     }
 }

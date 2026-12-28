@@ -1,3 +1,6 @@
+#![feature(portable_simd)]
+use std::simd::f32x32;
+
 use newton_physics::{
     apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d,
     create_sphere_rigid_body_3d, destroy_world, get_frame_time, get_rigid_body_3d, init_world,
@@ -9,7 +12,7 @@ use newton_renderer::{
     init,
     renderer::models::CloneResult::{Error, InModel, InNewModel},
     sdl3::gpu::TextureType::Cube,
-    Event, Keycode, Models,
+    Event, Keycode, Models, Scancode, Vec3f32x32,
 };
 
 use simplemath::{Quat, Vec3};
@@ -82,14 +85,14 @@ fn main() {
     let mut spheres = Vec::new();
     spheres.push(Models::new(&mut app));
     let mut boxes = Vec::new();
-    let mut row_base = 0.0;
+    let mut row_base = 0.5;
     let mut cubes_scales = Vec::new();
     for (count, spacing, size) in [
-        (30 / 3, 2.4, Vec3::new(1.5, 1.75, 0.9)),
-        (20 / 3, 2.4, Vec3::new(1.6, 0.44, 2.35)),
-        (40 / 3, 1.3, Vec3::new(1.3, 1.2, 0.74)),
-        (20 / 3, 2.4, Vec3::new(1.6, 0.4, 2.35)),
-        (60 / 3, 0.8, Vec3::new(0.9, 0.65, 0.52)),
+        (30, 2.4, Vec3::new(1.5, 1.75, 0.9)),
+        (20, 2.4, Vec3::new(1.6, 0.44, 2.35)),
+        (40, 1.3, Vec3::new(1.3, 1.2, 0.74)),
+        (20, 2.4, Vec3::new(1.6, 0.4, 2.35)),
+        (60, 0.8, Vec3::new(0.9, 0.65, 0.52)),
     ] {
         let y = row_base + size.y * 0.5;
         for index in 0..count {
@@ -100,7 +103,7 @@ fn main() {
                 Vec3::new(3.5, y, z),
                 Quat::IDENTITY,
                 size,
-                0.1,
+                100.0,
             ));
             cubes_scales.push(size);
             if boxes.len() == 1 {
@@ -152,7 +155,7 @@ fn main() {
     let projectile_origin = Vec3::new(-7.5, 0.6, -0.25);
     let projectile_velocity = Vec3::new(15.0, 2.65, 0.0) * 10.0;
     let projectile_radius = 1.0;
-    let projectile_mass = 0.1;
+    let projectile_mass = 100.0;
     let mut projectile_ids = Vec::new();
     let mut projectile_timer = 0.0;
     let mut mouse_wheel = (0.0, 0.0);
@@ -229,7 +232,51 @@ fn main() {
         world_loop(&mut world, frame_time);
 
         //draw
+        let mouse = event.relative_mouse_state();
+        app.cam.rotate(
+            f32x32::splat(mouse.y() * -frame_time * 10.0),
+            f32x32::splat(mouse.x() * frame_time * 10.0),
+        );
 
+        let keys = event.keyboard_state();
+        if keys.is_scancode_pressed(Scancode::E) {
+            app.cam.move_cam(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                    * f32x32::splat(frame_time * 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::Q) {
+            app.cam.move_cam(
+                Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0))
+                    * -f32x32::splat(frame_time * 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::W) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position) * f32x32::splat(frame_time * 30.0));
+        }
+        if keys.is_scancode_pressed(Scancode::S) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position) * -f32x32::splat(frame_time * 30.0));
+        }
+        if keys.is_scancode_pressed(Scancode::A) {
+            app.cam.move_cam(
+                (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
+                    f32x32::splat(0.0),
+                    f32x32::splat(1.0),
+                    f32x32::splat(0.0),
+                )) * -f32x32::splat(frame_time * 30.0),
+            );
+        }
+        if keys.is_scancode_pressed(Scancode::D) {
+            app.cam.move_cam(
+                (app.cam.look_at - app.cam.position).cross(&Vec3f32x32::new(
+                    f32x32::splat(0.0),
+                    f32x32::splat(1.0),
+                    f32x32::splat(0.0),
+                )) * f32x32::splat(frame_time * 30.0),
+            );
+        }
         for event in event.poll_iter() {
             match event {
                 Event::MouseWheel {
@@ -263,9 +310,9 @@ fn main() {
                         .get_rigid_body_3d_mut(boxes[i as usize * 32 + j as usize])
                         .expect("expected rigid body"),
                     [
-                        (1.0 / 6.0) * cubes_scales[i as usize * 32 + j as usize].x,
-                        (1.0 / 6.0) * cubes_scales[i as usize * 32 + j as usize].y,
-                        (1.0 / 6.0) * cubes_scales[i as usize * 32 + j as usize].z,
+                        (1.0 / 5.9) * cubes_scales[i as usize * 32 + j as usize].x,
+                        (1.0 / 5.9) * cubes_scales[i as usize * 32 + j as usize].y,
+                        (1.0 / 5.9) * cubes_scales[i as usize * 32 + j as usize].z,
                     ],
                 );
             }
@@ -292,7 +339,7 @@ fn main() {
             world
                 .get_rigid_body_3d_mut(plane_id)
                 .expect("expected rigid body"),
-            [100.0, 1.0, 100.0],
+            [100.0, 100.0, 100.0],
         );
         plane.draw(&mut app, 0);
 

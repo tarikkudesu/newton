@@ -105,7 +105,7 @@ impl<'a> App<'a> {
             present_mode: wgpu::PresentMode::AutoNoVsync,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
-            desired_maximum_frame_latency: 32,
+            desired_maximum_frame_latency: 16,
             color_space: SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
