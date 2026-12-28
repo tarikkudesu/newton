@@ -85,11 +85,11 @@ fn main() {
     let mut row_base = 0.0;
     let mut cubes_scales = Vec::new();
     for (count, spacing, size) in [
-        (30 / 2, 2.4, Vec3::new(1.5, 1.75, 0.9)),
-        (20 / 2, 2.4, Vec3::new(1.6, 0.44, 2.35)),
-        (40 / 2, 1.3, Vec3::new(1.3, 1.2, 0.74)),
-        (20 / 2, 2.4, Vec3::new(1.6, 0.4, 2.35)),
-        (60 / 2, 0.8, Vec3::new(0.9, 0.65, 0.52)),
+        (30 / 3, 2.4, Vec3::new(1.5, 1.75, 0.9)),
+        (20 / 3, 2.4, Vec3::new(1.6, 0.44, 2.35)),
+        (40 / 3, 1.3, Vec3::new(1.3, 1.2, 0.74)),
+        (20 / 3, 2.4, Vec3::new(1.6, 0.4, 2.35)),
+        (60 / 3, 0.8, Vec3::new(0.9, 0.65, 0.52)),
     ] {
         let y = row_base + size.y * 0.5;
         for index in 0..count {
@@ -100,7 +100,7 @@ fn main() {
                 Vec3::new(3.5, y, z),
                 Quat::IDENTITY,
                 size,
-                1.0,
+                0.1,
             ));
             cubes_scales.push(size);
             if boxes.len() == 1 {
@@ -150,9 +150,9 @@ fn main() {
     let projectile_interval = 2.0;
     let projectile_total = 1;
     let projectile_origin = Vec3::new(-7.5, 0.6, -0.25);
-    let projectile_velocity = Vec3::new(15.0, 5.65, 0.0);
+    let projectile_velocity = Vec3::new(15.0, 2.65, 0.0) * 10.0;
     let projectile_radius = 1.0;
-    let projectile_mass = 20.0;
+    let projectile_mass = 0.1;
     let mut projectile_ids = Vec::new();
     let mut projectile_timer = 0.0;
     let mut mouse_wheel = (0.0, 0.0);
@@ -226,7 +226,7 @@ fn main() {
             }
         }
 
-        world_loop(&mut world, frame_time / 2.0);
+        world_loop(&mut world, frame_time);
 
         //draw
 
