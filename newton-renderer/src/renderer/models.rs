@@ -230,6 +230,17 @@ impl Modelx32 {
             uniform_buf,
         }
     }
+    pub fn len(&self) -> u8 {
+        let mut index = 255;
+        for i in 0..32 {
+            if !self.filled_models[i] {
+                index = i as u8;
+                break;
+            }
+        }
+
+        index
+    }
     /// Read `src_model[src]`, create fresh GPU buffers, GPU-to-GPU copy, return a bundle.
     fn extract_slot_data(src_model: &Modelx32, src: usize, app: &mut App) -> SlotData {
         assert!(src_model.filled_models[src], "source slot is empty");
@@ -481,6 +492,54 @@ impl Modelx32 {
             .draw_indexed(0..self.index_count[index as usize], 0, 0..1);
     }
 
+    pub fn draw_all(&mut self, app: &mut App) {
+        for index in 0..32 {
+            if self.filled_models[index as usize] == false {
+                return;
+            }
+            self.model_mat4 =
+                Mat4f32x32::translation(
+                    *self.positions.x(),
+                    *self.positions.y(),
+                    *self.positions.z(),
+                ) * (Mat4f32x32::rot_xyz(
+                    *self.rotation.x(),
+                    *self.rotation.y(),
+                    *self.rotation.z(),
+                ) * Mat4f32x32::scale(*self.scal.x(), *self.scal.y(), *self.scal.z()));
+            app.queue.write_buffer(
+                &self.uniform_buf[index as usize]
+                    .as_ref()
+                    .expect("expected uniform buffer"),
+                0,
+                cast_slice(&[self.model_mat4.index(index)]),
+            );
+            app.render_pass
+                .as_mut()
+                .expect("expected render pass")
+                .set_bind_group(
+                    0,
+                    self.bind_group[index as usize]
+                        .as_ref()
+                        .expect("expected the bind group"),
+                    &[],
+                );
+            app.render_pass
+                .as_mut()
+                .expect("expected render pass")
+                .set_index_buffer(
+                    self.index_buf[index as usize]
+                        .as_ref()
+                        .expect("expected index buffer")
+                        .slice(..),
+                    wgpu::IndexFormat::Uint32,
+                );
+            app.render_pass
+                .as_mut()
+                .expect("expected render pass")
+                .draw_indexed(0..self.index_count[index as usize], 0, 0..1);
+        }
+    }
     pub fn load_one_model(&mut self, app: &App, path: &str) -> u8 {
         let mut index = 255;
         for i in 0..32 {
@@ -821,5 +880,9 @@ impl Modelx32 {
             );
         }
         (min, max)
+    }
+
+    pub fn get_my_aabb(&self, index: u8) -> (Vec3<f32>, Vec3<f32>) {
+        Self::get_aabb(self.vertices[index as usize].as_ref())
     }
 }

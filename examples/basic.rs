@@ -1,14 +1,18 @@
-
 use newton_physics::{
     apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d,
-    create_sphere_rigid_body_3d, get_rigid_body_3d, init_world, rigid_body_3d_dimensions,
-    rigid_body_3d_position, rigid_body_3d_rotation, start_world, world_loop, RigidBody3D,
-    RigidBodyType3D::Dynamic, get_frame_time
+    create_sphere_rigid_body_3d, destroy_world, get_frame_time, get_rigid_body_3d, init_world,
+    rigid_body_3d_dimensions, rigid_body_3d_position, rigid_body_3d_rotation, start_world,
+    world_loop, RigidBody3D, RigidBodyType3D::Dynamic,
 };
 
-use simplemath::{Vec3, Quat};
+use newton_renderer::{
+    init,
+    renderer::models::CloneResult::{Error, InModel, InNewModel},
+    sdl3::gpu::TextureType::Cube,
+    Event, Keycode, Models,
+};
 
-use newton_renderer::{init, Event, Keycode, Models};
+use simplemath::{Quat, Vec3};
 
 fn set_mesh_transform(
     models: &mut Models,
@@ -64,10 +68,22 @@ fn set_body_mesh_transform(models: &mut Models, mesh: u8, body: &RigidBody3D, sc
 
 fn main() {
     let mut world = init_world();
-    create_plane_rigid_body_3d(&mut world, Vec3::Y, 0.0);
+    let (sdl, video, mut app, mut event) = init();
+    app.render_start();
+    app.set_clear_color((0.1, 0.1, 0.15, 1.0));
+    let plane_id = create_plane_rigid_body_3d(&mut world, Vec3::Y, 0.0);
+    let mut plane = Models::new(&mut app);
+    plane.load_one_model(&app, "./models/plane.glb");
+    let mut cubes = Vec::new();
+    cubes.push(Models::new(&app));
+    cubes[0].load_one_model(&app, "./models/rubiks_cube.glb");
+    println!("cube aabb: {:?}", cubes[0].get_my_aabb(0));
 
+    let mut spheres = Vec::new();
+    spheres.push(Models::new(&mut app));
     let mut boxes = Vec::new();
     let mut row_base = 0.0;
+    let mut cubes_scales = Vec::new();
     for (count, spacing, size) in [
         (3, 2.4, Vec3::new(1.5, 1.75, 0.9)),
         (2, 2.4, Vec3::new(1.6, 0.44, 2.35)),
@@ -86,10 +102,50 @@ fn main() {
                 size,
                 1.0,
             ));
+            cubes_scales.push(size);
+            if boxes.len() == 1 {
+                set_body_mesh_transform(
+                    &mut cubes[0],
+                    0,
+                    world
+                        .get_rigid_body_3d_mut(*boxes.last().expect("expected box"))
+                        .expect("expected rigid body"),
+                    [size.x, size.y, size.z],
+                );
+            } else {
+                let last_model = cubes.last_mut().expect("expected a models");
+                match last_model.clone_model(last_model.len() - 1, &mut app) {
+                    InModel(index) => {
+                        set_body_mesh_transform(
+                            last_model,
+                            index,
+                            world
+                                .get_rigid_body_3d_mut(*boxes.last().expect("expected box"))
+                                .expect("expected rigid body"),
+                            [size.x, size.y, size.z],
+                        );
+                    }
+                    InNewModel(model) => {
+                        cubes.push(model);
+                        let model = cubes.last_mut().expect("expected last cube model");
+                        set_body_mesh_transform(
+                            model,
+                            0,
+                            world
+                                .get_rigid_body_3d_mut(*boxes.last().expect("expected box"))
+                                .expect("expected rigid body"),
+                            [size.x, size.y, size.z],
+                        );
+                    }
+                    Error => {
+                        println!("catched an error in model cloning")
+                    }
+                }
+            }
         }
+
         row_base += size.y;
     }
-
     let projectile_interval = 2.0;
     let projectile_total = 1;
     let projectile_origin = Vec3::new(-7.5, 0.6, -0.25);
@@ -98,8 +154,11 @@ fn main() {
     let projectile_mass = 20.0;
     let mut projectile_ids = Vec::new();
     let mut projectile_timer = 0.0;
-
+    let mut mouse_wheel = (0.0, 0.0);
+    app.render_end();
     loop {
+        app.render_start();
+
         let frame_time = get_frame_time(&mut world);
         projectile_timer += frame_time;
         if projectile_timer >= projectile_interval && projectile_ids.len() < projectile_total {
@@ -116,10 +175,129 @@ fn main() {
             );
             apply_impulse_to_rigid_body_3d(&mut world, id, projectile_velocity * projectile_mass);
             projectile_ids.push(id);
+
+            if projectile_ids.len() == 1 {
+                spheres[0].load_one_model(&app, "./models/common_soccer_ball.glb");
+
+                set_body_mesh_transform(
+                    &mut spheres[0],
+                    0,
+                    world
+                        .get_rigid_body_3d_mut(*projectile_ids.last().expect("expected box"))
+                        .expect("expected rigid body"),
+                    [1.0; 3],
+                );
+                println!("sphere aabb: {:?}", spheres[0].get_my_aabb(0));
+            } else {
+                let last_model = spheres.last_mut().expect("expected a models");
+                match last_model.clone_model(last_model.len() - 1, &mut app) {
+                    InModel(index) => {
+                        set_body_mesh_transform(
+                            last_model,
+                            index,
+                            world
+                                .get_rigid_body_3d_mut(
+                                    *projectile_ids.last().expect("expected box"),
+                                )
+                                .expect("expected rigid body"),
+                            [1.0; 3],
+                        );
+                    }
+                    InNewModel(model) => {
+                        spheres.push(model);
+                        let model = spheres.last_mut().expect("expected last cube model");
+                        set_body_mesh_transform(
+                            model,
+                            0,
+                            world
+                                .get_rigid_body_3d_mut(
+                                    *projectile_ids.last().expect("expected box"),
+                                )
+                                .expect("expected rigid body"),
+                            [1.0; 3],
+                        );
+                    }
+                    Error => {
+                        println!("catched an error in model cloning")
+                    }
+                }
+            }
         }
 
         world_loop(&mut world, frame_time);
 
         //draw
+
+        for event in event.poll_iter() {
+            match event {
+                Event::MouseWheel {
+                    x, y, direction, ..
+                } => {
+                    mouse_wheel = (x, y);
+                }
+
+                Event::Quit { .. } => {
+                    destroy_world(&mut world);
+                    std::process::exit(0);
+                }
+                Event::KeyDown { keycode, .. } => match keycode {
+                    Some(Keycode::Escape) => {
+                        destroy_world(&mut world);
+                        std::process::exit(0);
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+
+        for i in 0..cubes.len() {
+            let models_len = cubes[i].len();
+            for j in 0..models_len {
+                set_body_mesh_transform(
+                    &mut cubes[i],
+                    j,
+                    world
+                        .get_rigid_body_3d_mut(boxes[i as usize * 32 + j as usize])
+                        .expect("expected rigid body"),
+                    [
+                        (1.0 / 6.0) * cubes_scales[i as usize * 32 + j as usize].x,
+                        (1.0 / 6.0) * cubes_scales[i as usize * 32 + j as usize].y,
+                        (1.0 / 6.0) * cubes_scales[i as usize * 32 + j as usize].z,
+                    ],
+                );
+            }
+            cubes[i].draw_all(&mut app);
+        }
+
+        for i in 0..spheres.len() {
+            let models_len = spheres[i].len();
+            for j in 0..models_len {
+                set_body_mesh_transform(
+                    &mut spheres[i],
+                    j,
+                    world
+                        .get_rigid_body_3d_mut(projectile_ids[i as usize * 32 + j as usize])
+                        .expect("expected rigid body"),
+                    [
+                        1.0 / (65.74591 / 0.6),
+                        1.0 / (65.80328 / 0.6),
+                        1.0 / (65.745926 / 0.6),
+                    ],
+                );
+                spheres[i].draw_all(&mut app);
+            }
+        }
+        set_body_mesh_transform(
+            &mut plane,
+            0,
+            world
+                .get_rigid_body_3d_mut(plane_id)
+                .expect("expected rigid body"),
+            [100.0, 1.0, 100.0],
+        );
+        plane.draw(&mut app, 0);
+
+        app.render_end();
     }
 }

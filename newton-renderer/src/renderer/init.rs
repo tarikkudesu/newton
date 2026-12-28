@@ -38,7 +38,7 @@ pub struct App<'a> {
     pub render_command_encoder: Option<wgpu::CommandEncoder>,
     pub copy_command_encoder: Option<wgpu::CommandEncoder>,
 
-    cam: Camera,
+    pub cam: Camera,
     cam_bind_group: BindGroup,
     cam_buffer: Buffer,
     sampler: wgpu::Sampler,
@@ -46,6 +46,9 @@ pub struct App<'a> {
     depth_view: TextureView,
     msaa_texture: wgpu::Texture,
     msaa_view: TextureView,
+    delta_time: f32,
+    last_frame_date: std::time::Instant,
+    clear_color: (f32, f32, f32, f32),
 }
 
 impl<'a> App<'a> {
@@ -232,7 +235,7 @@ struct Out{
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
                 conservative: false,
-                cull_mode: Some(wgpu::Face::Back),
+                cull_mode: None, //Some(wgpu::Face::Back),
                 unclipped_depth: false,
                 front_face: wgpu::FrontFace::Ccw,
                 polygon_mode: wgpu::PolygonMode::Fill,
@@ -335,7 +338,14 @@ struct Out{
             msaa_texture,
             msaa_view,
             copy_command_encoder,
+            delta_time: 0.0,
+            last_frame_date: std::time::Instant::now(),
+            clear_color: (0.0, 0.0, 0.0, 0.0),
         })
+    }
+
+    pub fn get_frame_time(&self) -> f32 {
+        self.delta_time
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -420,6 +430,7 @@ struct Out{
     }
 
     fn draw_start(&mut self) {
+        self.last_frame_date = std::time::Instant::now();
         self.queue
             .write_buffer(&self.cam_buffer, 0, cast_slice(&[self.cam]));
         self.render_command_encoder = Some(self.device.create_command_encoder(
@@ -447,10 +458,10 @@ struct Out{
                             )),
                             ops: wgpu::Operations {
                                 load: wgpu::LoadOp::Clear(wgpu::Color {
-                                    r: 0.6,
-                                    g: 0.15,
-                                    b: 0.15,
-                                    a: 1.0,
+                                    r: self.clear_color.0 as f64,
+                                    g: self.clear_color.0 as f64,
+                                    b: self.clear_color.0 as f64,
+                                    a: self.clear_color.0 as f64,
                                 }),
                                 store: wgpu::StoreOp::Store,
                             },
@@ -502,9 +513,16 @@ struct Out{
                 .take()
                 .expect("expected the surface texture"),
         );
+        self.delta_time =
+            (std::time::Instant::now().duration_since(self.last_frame_date)).as_secs_f32();
+        self.last_frame_date = std::time::Instant::now();
     }
     fn reconfigure(&mut self) {
         self.surface.configure(&self.device, &self.config);
+    }
+
+    pub fn set_clear_color(&mut self, color: (f32, f32, f32, f32)) {
+        self.clear_color = color;
     }
 }
 

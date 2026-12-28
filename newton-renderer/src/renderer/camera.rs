@@ -1,8 +1,8 @@
 use std::simd::prelude::*;
 
-use bytemuck::{cast_slice, Pod, Zeroable};
+use SIMD_GameDeve_Math_Lib::{EAnglef32x32, Mat4f32x32, Vec3f32x32, math::scalar::vec::Vec3};
+use bytemuck::{Pod, Zeroable, cast_slice};
 use wgpu::{BindGroup, Buffer};
-use SIMD_GameDeve_Math_Lib::{EAnglef32x32, Mat4f32x32, Vec3f32x32};
 
 use crate::renderer::init::App;
 #[repr(C)]
@@ -41,6 +41,10 @@ impl Camera {
             look_at,
             rot,
         }
+    }
+
+    pub fn look_at(&mut self, eye: Vec3f32x32, target: Vec3f32x32, up: Vec3f32x32) {
+        self.view_mat = Mat4f32x32::look_at(eye, target, up);
     }
 
     pub fn move_cam(&mut self, speed: Vec3f32x32) {
