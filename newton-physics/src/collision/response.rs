@@ -1,15 +1,47 @@
+use rayon::prelude::*;
 use crate::body::{RigidBody3D};
 use crate::world::{Collision3D, World};
 use simplemath::Vec3;
 
-pub(crate) fn collision_response(world: &mut World, collision: &Collision3D) {
-    let i = collision.first_rigid_body_index;
-    let j = collision.second_rigid_body_index;
-    let (left, right) = world.world_objects.split_at_mut(j);
-    let a = &mut left[i];
-    let b = &mut right[0];
-    apply_collision_impulse(a, b, collision);
-    correct_penetration(a, b, collision);
+fn group_collisions(bodies: &[RigidBody3D], collisions: &[Collision3D]) -> Vec<Vec<Collision3D>> {
+    let mut next_group = vec![0; bodies.len()];
+    let mut groups: Vec<Vec<Collision3D>> = Vec::new();
+
+    for c in collisions {
+        let i = c.first_rigid_body_index;
+        let j = c.second_rigid_body_index;
+        let g = next_group[i].max(next_group[j]);
+        if g == groups.len() {
+            groups.push(Vec::new());
+        }
+        groups[g].push(*c);
+
+        if bodies[i].inverse_mass != 0.0 { next_group[i] = g + 1; }
+        if bodies[j].inverse_mass != 0.0 { next_group[j] = g + 1; }
+    }
+    groups
+}
+
+pub(crate) fn collision_response(world: &mut World, collisions: &Vec<Collision3D>) {
+    let groups = group_collisions(&world.world_objects, collisions);
+    for group in groups {
+        let results: Vec<(usize, RigidBody3D, usize, RigidBody3D)> = group
+            .par_iter()
+            .map(|collision| {
+                let i = collision.first_rigid_body_index;
+                let j = collision.second_rigid_body_index;
+                let mut a = world.world_objects[i].clone();
+                let mut b = world.world_objects[j].clone();
+                apply_collision_impulse(&mut a, &mut b, collision);
+                correct_penetration(&mut a, &mut b, collision);
+                (i, a, j, b)
+            }).collect();
+
+        for (i, a, j, b) in results {
+            world.world_objects[i] = a;
+            world.world_objects[j] = b;
+        }
+    }
 }
 
 fn velocity_at(body: &RigidBody3D, offset: Vec3) -> Vec3 {
