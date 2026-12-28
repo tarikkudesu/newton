@@ -3,6 +3,8 @@ use std::ops::{Add, Index};
 
 use crate::renderer::camera::Camera;
 use crate::renderer::models::*;
+use SIMD_GameDeve_Math_Lib::Vec3f32x32;
+use SIMD_GameDeve_Math_Lib::math::scalar::vec::Vec3;
 use bytemuck::cast_slice;
 use log::{error, warn};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -10,8 +12,8 @@ use sdl3::keyboard::{Keycode, Scancode};
 use sdl3::sys::mouse::SDL_CaptureMouse;
 use sdl3::sys::video::SDL_WINDOW_MOUSE_CAPTURE;
 use sdl3::video::Window;
-use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
 use sdl3::{EventPump, VideoSubsystem};
+use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
 use std::simd::prelude::*;
 use std::sync::Arc;
 use wgpu::FrontFace::Ccw;
@@ -19,8 +21,6 @@ use wgpu::{
     BindGroup, Buffer, CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace,
     SurfaceTargetUnsafe, TextureView,
 };
-use SIMD_GameDeve_Math_Lib::math::scalar::vec::Vec3;
-use SIMD_GameDeve_Math_Lib::Vec3f32x32;
 pub struct App<'a> {
     pub render_pass: Option<wgpu::RenderPass<'a>>,
     surface: wgpu::Surface<'a>,

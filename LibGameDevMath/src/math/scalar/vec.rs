@@ -281,6 +281,21 @@ impl<T: Div<Output = T> + Copy> std::ops::Div<T> for Vec3<T> {
         }
     }
 }
+impl std::ops::Mul<mask32x32> for Vec3<f32x32> {
+    type Output = Vec3<f32x32>;
+
+    fn mul(self, rhs: mask32x32) -> Self::Output {
+        self.select(&rhs, &Vec3::new_one(f32x32::splat(0.0)))
+    }
+}
+impl std::ops::Mul<Vec3<mask32x32>> for Vec3<f32x32> {
+    type Output = Vec3<f32x32>;
+
+    fn mul(self, rhs: Vec3<mask32x32>) -> Self::Output {
+        self.select_vec3(&rhs, &Vec3::new_one(f32x32::splat(0.0)))
+    }
+}
+
 impl<T: Mul<Output = T>> std::ops::Mul<Vec3<T>> for Vec3<T> {
     type Output = Vec3<T>;
 
