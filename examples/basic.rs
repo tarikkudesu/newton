@@ -85,11 +85,11 @@ fn main() {
     let mut row_base = 0.0;
     let mut cubes_scales = Vec::new();
     for (count, spacing, size) in [
-        (3, 2.4, Vec3::new(1.5, 1.75, 0.9)),
-        (2, 2.4, Vec3::new(1.6, 0.44, 2.35)),
-        (4, 1.3, Vec3::new(1.3, 1.2, 0.74)),
-        (2, 2.4, Vec3::new(1.6, 0.4, 2.35)),
-        (6, 0.8, Vec3::new(0.9, 0.65, 0.52)),
+        (30 / 2, 2.4, Vec3::new(1.5, 1.75, 0.9)),
+        (20 / 2, 2.4, Vec3::new(1.6, 0.44, 2.35)),
+        (40 / 2, 1.3, Vec3::new(1.3, 1.2, 0.74)),
+        (20 / 2, 2.4, Vec3::new(1.6, 0.4, 2.35)),
+        (60 / 2, 0.8, Vec3::new(0.9, 0.65, 0.52)),
     ] {
         let y = row_base + size.y * 0.5;
         for index in 0..count {
@@ -114,6 +114,7 @@ fn main() {
                 );
             } else {
                 let last_model = cubes.last_mut().expect("expected a models");
+
                 match last_model.clone_model(last_model.len() - 1, &mut app) {
                     InModel(index) => {
                         set_body_mesh_transform(
@@ -150,16 +151,17 @@ fn main() {
     let projectile_total = 1;
     let projectile_origin = Vec3::new(-7.5, 0.6, -0.25);
     let projectile_velocity = Vec3::new(15.0, 5.65, 0.0);
-    let projectile_radius = 0.6;
+    let projectile_radius = 1.0;
     let projectile_mass = 20.0;
     let mut projectile_ids = Vec::new();
     let mut projectile_timer = 0.0;
     let mut mouse_wheel = (0.0, 0.0);
     app.render_end();
+
     loop {
         app.render_start();
 
-        let frame_time = get_frame_time(&mut world);
+        let frame_time = app.get_frame_time(); // get_frame_time(&mut world);
         projectile_timer += frame_time;
         if projectile_timer >= projectile_interval && projectile_ids.len() < projectile_total {
             projectile_timer = 0.0;
@@ -224,7 +226,7 @@ fn main() {
             }
         }
 
-        world_loop(&mut world, frame_time);
+        world_loop(&mut world, frame_time / 2.0);
 
         //draw
 
@@ -279,11 +281,7 @@ fn main() {
                     world
                         .get_rigid_body_3d_mut(projectile_ids[i as usize * 32 + j as usize])
                         .expect("expected rigid body"),
-                    [
-                        1.0 / (65.74591 / 0.6),
-                        1.0 / (65.80328 / 0.6),
-                        1.0 / (65.745926 / 0.6),
-                    ],
+                    [1.0 / (65.74591), 1.0 / (65.80328), 1.0 / (65.745926)],
                 );
                 spheres[i].draw_all(&mut app);
             }

@@ -231,7 +231,7 @@ impl Modelx32 {
         }
     }
     pub fn len(&self) -> u8 {
-        let mut index = 255;
+        let mut index = 32;
         for i in 0..32 {
             if !self.filled_models[i] {
                 index = i as u8;
