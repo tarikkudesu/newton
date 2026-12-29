@@ -136,7 +136,6 @@ impl Mat4<f32x32> {
         )
     }
 
-    /// Rotate `angle` radians around the X axis (right-hand rule).
     pub fn rot_x(angle: f32x32) -> Self {
         let (s, c) = (angle.sin(), angle.cos());
         let (z, o) = (f32x32::splat(0.0), f32x32::splat(1.0));
@@ -144,7 +143,6 @@ impl Mat4<f32x32> {
         Self::from_rows([o, z, z, z], [z, c, -s, z], [z, s, c, z], [z, z, z, o])
     }
 
-    /// Rotate `angle` radians around the Y axis.
     pub fn rot_y(angle: f32x32) -> Self {
         let (s, c) = (angle.sin(), angle.cos());
         let (z, o) = (f32x32::splat(0.0), f32x32::splat(1.0));
@@ -152,7 +150,6 @@ impl Mat4<f32x32> {
         Self::from_rows([c, z, s, z], [z, o, z, z], [-s, z, c, z], [z, z, z, o])
     }
 
-    /// Rotate `angle` radians around the Z axis.
     pub fn rot_z(angle: f32x32) -> Self {
         let (s, c) = (angle.sin(), angle.cos());
         let (z, o) = (f32x32::splat(0.0), f32x32::splat(1.0));
@@ -160,13 +157,10 @@ impl Mat4<f32x32> {
         Self::from_rows([c, -s, z, z], [s, c, z, z], [z, z, o, z], [z, z, z, o])
     }
 
-    /// Compose X, then Y, then Z rotations (extrinsic XYZ).
-    /// Equivalent to `rot_z(z) * rot_y(y) * rot_x(x)` — X is applied first.
     pub fn rot_xyz(x: f32x32, y: f32x32, z: f32x32) -> Self {
         Self::rot_z(z) * (Self::rot_y(y)) * (Self::rot_x(x))
     }
 
-    /// Right-handed perspective projection; depth maps to 0..=1 (wgpu convention).
     pub fn perspective(fov_y: f32x32, aspect: f32x32, near: f32x32, far: f32x32) -> Self {
         let (z, o): (f32x32, f32x32) = (f32x32::splat(0.0), f32x32::splat(1.0));
         let half: f32x32 = f32x32::splat(0.5);
@@ -179,20 +173,26 @@ impl Mat4<f32x32> {
             [z, z, (near * far) / (near - far), z],
         )
     }
+    pub fn perspective_reverse_z(fov_y: f32x32, aspect: f32x32, near: f32x32, far: f32x32) -> Self {
+        let (z, o): (f32x32, f32x32) = (f32x32::splat(0.0), f32x32::splat(1.0));
+        let half: f32x32 = f32x32::splat(0.5);
+        let f = o / tan_f32x32(fov_y * half);
+        let neg_one: f32x32 = -o;
+        let inv_range = o / (far - near);
 
-    /// Right-handed look-at view matrix. Camera looks down -Z.
+        Self::from_cols(
+            [f / aspect, z, z, z],
+            [z, f, z, z],
+            [z, z, near * inv_range, neg_one],
+            [z, z, (far * near) * inv_range, z],
+        )
+    }
+
     pub fn look_at(eye: Vec3<f32x32>, target: Vec3<f32x32>, up: Vec3<f32x32>) -> Self {
         let f = (target - eye).normalize();
         let r = f.cross(&up).normalize();
         let u = r.cross(&f);
         let (z, o) = (f32x32::splat(0.0), f32x32::splat(1.0));
-
-        // Self::from_cols(
-        //     [r.x(), u.x(), -f.x(), z],
-        //     [r.y(), u.y(), -f.y(), z],
-        //     [r.z(), u.z(), -f.z(), z],
-        //     [-r.dot(&eye), -u.dot(&eye), f.dot(&eye), o],
-        // )
 
         Self::from_rows(
             [*r.x(), *r.y(), *r.z(), z],
