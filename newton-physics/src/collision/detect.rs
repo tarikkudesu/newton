@@ -86,16 +86,21 @@ fn sphere_plane(sphere: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
 
 fn box_corners(body: &RigidBody3D) -> [Vec3; 8] {
     let h = body.half_dimensions();
-    let mut result = [Vec3::ZERO; 8];
-    for (i, corner) in result.iter_mut().enumerate() {
-        let local = Vec3::new(
-            if i & 1 == 0 { -h.x } else { h.x },
-            if i & 2 == 0 { -h.y } else { h.y },
-            if i & 4 == 0 { -h.z } else { h.z },
-        );
-        *corner = body.transform.position + body.transform.rotation * local;
+    let mut corners = [
+        Vec3::new(-h.x, -h.y, -h.z),
+        Vec3::new( h.x, -h.y, -h.z),
+        Vec3::new(-h.x,  h.y, -h.z),
+        Vec3::new( h.x,  h.y, -h.z),
+        Vec3::new(-h.x, -h.y,  h.z),
+        Vec3::new( h.x, -h.y,  h.z),
+        Vec3::new(-h.x,  h.y,  h.z),
+        Vec3::new( h.x,  h.y,  h.z),
+    ];
+
+    for i in 0..8 {
+        corners[i] = body.transform.position + body.transform.rotation * corners[i];
     }
-    result
+    corners
 }
 
 fn box_plane(body: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
@@ -143,8 +148,7 @@ fn box_sphere(body: &RigidBody3D, sphere: &RigidBody3D) -> Option<Contact> {
     };
     let sign = if local.dot(axis) < 0.0 { -1.0 } else { 1.0 };
     let local_normal = axis * sign;
-    let point =
-        body.transform.position + body.transform.rotation * (local + local_normal * face.dot(axis));
+    let point = body.transform.position + body.transform.rotation * (local + local_normal * face.dot(axis));
     Some((
         point,
         body.transform.rotation * local_normal,
