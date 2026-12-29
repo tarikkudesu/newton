@@ -418,10 +418,10 @@ impl Modelx32 {
 
         CloneResult::InNewModel(Self::copy_slot_from(self, src, app))
     }
-    pub fn get_vertices(&self, index: u8) -> Vec<Vec3<f32>> {
+    pub fn get_vertices(&self, index: u8) -> Vec<simplemath::Vec3> {
         let model = self;
         let model_index = index as usize;
-        let mut vertex_arr: Vec<Vec3<f32>> =
+        let mut vertex_arr: Vec<simplemath::Vec3> =
             Vec::with_capacity(model.index_count[model_index] as usize + 16);
         for i in 0..((model.index_count[model_index] + 31) / 32) {
             let last_lane = 32 * (((i + 1) * 32) < model.index_count[model_index]) as usize
@@ -435,7 +435,7 @@ impl Modelx32 {
                 let lane_idx = vertex_index % 32;
 
                 // println!("{i}");
-                let vertex = Vec3::new(
+                let vertex = simplemath::Vec3::new(
                     *model.vertices[model_index][chunk_idx].x().index(lane_idx),
                     *model.vertices[model_index][chunk_idx].y().index(lane_idx),
                     *model.vertices[model_index][chunk_idx].z().index(lane_idx),
@@ -657,7 +657,7 @@ impl Modelx32 {
                     f32x32::load_or_default(z.as_slice()),
                 ));
             }
-            let (min, max) = Self::get_aabb(&vertices);
+            let (min, max) = Self::get_aabb(&vertices, vertex_arr.len());
             let (min, max) = (
                 Vec3f32x32::new(
                     f32x32::splat(*min.x()),
@@ -723,18 +723,25 @@ impl Modelx32 {
                 ));
             }
 
-            if let Some(indecies) = scene.models[0].indices() {
-                let mut inx = Vec::with_capacity((indecies.len() + 31) / 32);
-                for i in 0..(indecies.len() / 32) {
-                    let slice = &indecies.as_slice()[(i * 32)..((i + 1) * 32)];
-                    inx.push(u32x32::from_slice(slice));
+            match scene.models[0].indices() {
+                Some(indecies) => {
+                    println!("indeces: {:?}", indecies);
+                    let mut inx = Vec::with_capacity((indecies.len() + 31) / 32);
+                    for i in 0..(indecies.len() / 32) {
+                        let slice = &indecies.as_slice()[(i * 32)..((i + 1) * 32)];
+                        inx.push(u32x32::from_slice(slice));
+                    }
+                    if indecies.len() % 32 != 0 {
+                        let slice =
+                            &indecies.as_slice()[((indecies.len() / 32) * 32)..indecies.len()];
+                        inx.push(u32x32::load_or_default(slice));
+                    }
+                    self.indecies[index as usize] = Arc::new(inx);
+                    self.index_count[index as usize] = indecies.len() as u32;
                 }
-                if indecies.len() % 32 != 0 {
-                    let slice = &indecies.as_slice()[((indecies.len() / 32) * 32)..indecies.len()];
-                    inx.push(u32x32::load_or_default(slice));
+                None => {
+                    std::process::exit(0);
                 }
-                self.indecies[index as usize] = Arc::new(inx);
-                self.index_count[index as usize] = indecies.len() as u32;
             }
 
             let texture = scene.models[0]
@@ -743,11 +750,32 @@ impl Modelx32 {
                 .base_color_texture
                 .clone()
                 .expect("need a base texture");
-
+            let mut max_b_minus_r = i32::MIN;
+            let mut max_b = 0u8;
+            for px in texture.chunks_exact(4) {
+                let (r, b) = (px[0] as i32, px[2] as i32);
+                max_b_minus_r = max_b_minus_r.max(b - r);
+                max_b = max_b.max(px[2]);
+            }
+            let (mut umin, mut umax, mut vmin, mut vmax) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+            for uv in &tex_coord_arr {
+                umin = umin.min(uv[0]);
+                umax = umax.max(uv[0]);
+                vmin = vmin.min(uv[1]);
+                vmax = vmax.max(uv[1]);
+            }
+            let mat = scene.models[0].material();
+            println!("tex: max(B-R)={} maxB={}", max_b_minus_r, max_b);
+            println!("UV u=[{},{}] v=[{},{}]", umin, umax, vmin, vmax);
+            println!("base_factor={:?}", mat.pbr.base_color_factor);
+            println!("has_emissive_tex={:?}", mat.emissive.factor);
+            println!("has_normal={:?}", mat.normal.is_some());
+            println!("has_metallic_rough={}", mat.pbr.metallic_texture.is_some());
+            println!("has_occlusion={}", mat.occlusion.is_some());
             self.vertices[index as usize] = Arc::new(vertices);
             self.tex_coords[index as usize] = Arc::new(tex_coords);
             self.vertex_count[index as usize] = vertex_arr.len() as u32;
-
+            println!("texture: {:?}", texture);
             self.texture[index as usize].load(
                 &texture,
                 texture.width(),
@@ -863,20 +891,14 @@ impl Modelx32 {
         index
     }
 
-    pub fn get_aabb(v: &Vec<Vec3f32x32>) -> (Vec3<f32>, Vec3<f32>) {
+    pub fn get_aabb(v: &Vec<Vec3f32x32>, vertex_count: usize) -> (Vec3<f32>, Vec3<f32>) {
         // (min, max)
-        let mut min = Vec3::new(
-            v[0].x().reduce_min(),
-            v[0].y().reduce_min(),
-            v[0].z().reduce_min(),
-        );
-        let mut max = Vec3::new(
-            v[0].x().reduce_max(),
-            v[0].y().reduce_max(),
-            v[0].z().reduce_max(),
-        );
+        // let v = self.vertices[index as usize].clone();
 
-        for i in 1..v.len() {
+        let mut min = Vec3::new(v[0].x()[0], v[0].y()[0], v[0].z()[0]);
+        let mut max = Vec3::new(v[0].x()[0], v[0].y()[0], v[0].z()[0]);
+
+        for i in 0..(vertex_count / 32) {
             min = Vec3::new(
                 min.x().min(v[i].x().reduce_min()),
                 min.y().min(v[i].y().reduce_min()),
@@ -888,10 +910,51 @@ impl Modelx32 {
                 max.z().max(v[i].z().reduce_max()),
             );
         }
+
+        for i in 0..(vertex_count - ((vertex_count / 32) * 32)) {
+            min = Vec3::new(
+                min.x().min(
+                    v.last()
+                        .expect("expected at least a single vec32x32 vertex")
+                        .x()[i],
+                ),
+                min.y().min(
+                    v.last()
+                        .expect("expected at least a single vec32x32 vertex")
+                        .y()[i],
+                ),
+                min.z().min(
+                    v.last()
+                        .expect("expected at least a single vec32x32 vertex")
+                        .z()[i],
+                ),
+            );
+            max = Vec3::new(
+                max.x().max(
+                    v.last()
+                        .expect("expected at least a single vec32x32 vertex")
+                        .x()[i],
+                ),
+                max.y().max(
+                    v.last()
+                        .expect("expected at least a single vec32x32 vertex")
+                        .y()[i],
+                ),
+                max.z().max(
+                    v.last()
+                        .expect("expected at least a single vec32x32 vertex")
+                        .z()[i],
+                ),
+            );
+        }
+
         (min, max)
     }
 
     pub fn get_my_aabb(&self, index: u8) -> (Vec3<f32>, Vec3<f32>) {
-        Self::get_aabb(self.vertices[index as usize].as_ref())
+        Self::get_aabb(
+            self.vertices[index as usize].as_ref(),
+            self.vertex_count[index as usize] as usize,
+        )
     }
 }

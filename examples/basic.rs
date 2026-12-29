@@ -280,7 +280,6 @@ fn main() {
 
                 set_body_mesh_transform(&mut spheres[i], j, body, [projectile_radius * 2.0; 3]);
             }
-
             spheres[i].draw_all(&mut app);
         }
 
