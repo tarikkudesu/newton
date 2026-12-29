@@ -31,7 +31,7 @@ impl Camera {
                 look_at,
                 Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0)),
             ),
-            prespective_mat: Mat4f32x32::perspective(
+            prespective_mat: Mat4f32x32::perspective_reverse_z(
                 f32x32::splat(90.0).to_radians(),
                 f32x32::splat(wh.0 as f32 / wh.1 as f32),
                 f32x32::splat(0.1),

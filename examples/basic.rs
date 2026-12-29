@@ -3,7 +3,10 @@
 use std::simd::f32x32;
 
 use newton_physics::{
-    RigidBody3D, RigidBodyType3D::Dynamic, apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d, create_sphere_rigid_body_3d, destroy_world, get_frame_time, init_world, rigid_body_3d_position, rigid_body_3d_rotation, set_world_gravity, start_world, world_loop,
+    apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d,
+    create_sphere_rigid_body_3d, destroy_world, get_frame_time, init_world, rigid_body_3d_position,
+    rigid_body_3d_rotation, set_world_gravity, start_world, world_loop, RigidBody3D,
+    RigidBodyType3D::Dynamic,
 };
 
 use newton_renderer::{
@@ -79,7 +82,7 @@ fn main() {
     let plane_id = create_plane_rigid_body_3d(&mut world, Vec3::Y, 0.0);
 
     let mut plane = Models::new(&mut app);
-    plane.load_one_model(&app, "./models/low_poly_sphere.glb");
+    plane.load_one_model(&app, "./models/chessboard.glb");
 
     let mut cubes = vec![Models::new(&app)];
     cubes[0].load_one_model(&app, "./models/cubie.glb");
@@ -209,8 +212,12 @@ fn main() {
         world_loop(&mut world, 1.0 / 120.0);
 
         let keys = event.keyboard_state();
+        let relative_mouse = event.relative_mouse_state();
         let speed = f32x32::splat(frame_time * 30.0);
-
+        app.cam.rotate(
+            f32x32::splat(-relative_mouse.y()) * speed,
+            f32x32::splat(relative_mouse.x()) * speed,
+        );
         if keys.is_scancode_pressed(Scancode::E) {
             app.cam.move_cam(up * speed);
         }
@@ -281,7 +288,7 @@ fn main() {
             &mut plane,
             0,
             world.get_rigid_body_3d_mut(plane_id).unwrap(),
-            [100.0; 3],
+            [1000.0; 3],
         );
 
         plane.draw(&mut app, 0);

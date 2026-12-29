@@ -570,6 +570,11 @@ impl Modelx32 {
             .collect();
 
             for i in 0..(vertex_arr.len() / 32) {
+                println!(
+                    "{i}, len: {}, len / 32: {}",
+                    vertex_arr.len(),
+                    vertex_arr.len() / 32
+                );
                 let v_arr = &vertex_arr.as_slice()[(i * 32)..((i + 1) * 32)];
                 let v_arr: &[f32] = cast_slice(v_arr);
                 let c0 = f32x32::from_slice(&v_arr[0..32]);
@@ -629,6 +634,10 @@ impl Modelx32 {
                 vertices.push(Vec3f32x32::new(x, y, z));
             }
             if vertex_arr.len() % 32 != 0 {
+                println!(
+                    "done: left: {}",
+                    vertex_arr.len() - ((vertex_arr.len() / 32) * 32),
+                );
                 let mut x =
                     Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
                 let mut y =
@@ -721,7 +730,7 @@ impl Modelx32 {
                     inx.push(u32x32::from_slice(slice));
                 }
                 if indecies.len() % 32 != 0 {
-                    let slice = &indecies.as_slice()[(indecies.len() / 32)..indecies.len()];
+                    let slice = &indecies.as_slice()[((indecies.len() / 32) * 32)..indecies.len()];
                     inx.push(u32x32::load_or_default(slice));
                 }
                 self.indecies[index as usize] = Arc::new(inx);
