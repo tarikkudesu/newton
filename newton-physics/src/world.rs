@@ -1,34 +1,42 @@
+use rayon::prelude::*;
 use crate::body::{
-    BallJoint3d, BoxRigidBody3D, MeshRigidBody3D, PlaneRigidBody3D, RigidBody3D, RigidBodyShape3D,
-    RigidBodyType3D, SphereRigidBody3D, Transform3D,
+    RigidBody3D,
+    BoxRigidBody3D,
+    MeshRigidBody3D,
+    PlaneRigidBody3D,
+    SphereRigidBody3D,
+    RigidBodyShape3D,
+    RigidBodyType3D,
+    Transform3D,
+    BallJoint3d
 };
-use crate::collision::{collision_detection, collision_response};
 use crate::joint::solve_ball_joint;
+use crate::collision::{collision_detection, collision_response};
 use simplemath::{Mat3, Quat, Vec3};
 use std::sync::Arc;
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Collision3D {
-    pub first_rigid_body_index: usize,
-    pub second_rigid_body_index: usize,
-    pub collision_point: Vec3,
-    pub collision_normal: Vec3,
-    pub penetration_depth: f32,
+    pub first_rigid_body_index:     usize,
+    pub second_rigid_body_index:    usize,
+    pub collision_point:            Vec3,
+    pub collision_normal:           Vec3,
+    pub penetration_depth:          f32,
 }
 
 #[derive(Debug)]
 pub struct World {
-    time: f32,
-    running: bool,
-    gravity: Vec3,
-    time_scale: f32,
-    fixed_time_step: f32,
-    accumulated_time: f32,
-    last_frame_at: Option<Instant>,
-    collisions: Vec<Collision3D>,
-    joints: Vec<BallJoint3d>,
-    pub(crate) world_objects: Vec<RigidBody3D>,
+    time:                           f32,
+    running:                        bool,
+    gravity:                        Vec3,
+    time_scale:                     f32,
+    fixed_time_step:                f32,
+    accumulated_time:               f32,
+    last_frame_at:                  Option<Instant>,
+    collisions:                     Vec<Collision3D>,
+    joints:                         Vec<BallJoint3d>,
+    pub(crate) world_objects:       Vec<RigidBody3D>,
 }
 
 impl World {
@@ -65,7 +73,7 @@ pub fn init_world() -> World {
         time_scale: 1.0,
         accumulated_time: 0.0,
         gravity: Vec3::new(0.0, -9.81, 0.0),
-        fixed_time_step: 1.0 / (360.0),
+        fixed_time_step: 1.0 / 100.0,
         world_objects: Vec::new(),
         collisions: Vec::new(),
         last_frame_at: None,
@@ -129,14 +137,7 @@ pub fn get_frame_time(world: &mut World) -> f32 {
     frame_time
 }
 
-fn new_body(
-    kind: RigidBodyType3D,
-    shape: RigidBodyShape3D,
-    position: Vec3,
-    rotation: Quat,
-    mass: f32,
-    inverse_inertia: Mat3,
-) -> RigidBody3D {
+fn new_body(kind: RigidBodyType3D, shape: RigidBodyShape3D, position: Vec3, rotation: Quat, mass: f32, inverse_inertia: Mat3) -> RigidBody3D {
     let dynamic = kind == RigidBodyType3D::Dynamic;
     RigidBody3D {
         rigid_body_type: kind,
@@ -153,14 +154,7 @@ fn new_body(
     }
 }
 
-pub fn create_box_rigid_body_3d(
-    world: &mut World,
-    kind: RigidBodyType3D,
-    position: Vec3,
-    rotation: Quat,
-    dimensions: Vec3,
-    mass: f32,
-) -> usize {
+pub fn create_box_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, position: Vec3, rotation: Quat, dimensions: Vec3, mass: f32) -> usize {
     assert!(position.is_finite() && rotation.is_finite() && rotation.length_squared() > 0.0);
     assert!(dimensions.is_finite() && dimensions.min_element() > 0.0);
     assert!(mass.is_finite() && mass > 0.0);
@@ -176,14 +170,7 @@ pub fn create_box_rigid_body_3d(
         half_depth: dimensions.z * 0.5,
     });
     let index = world.world_objects.len();
-    world.world_objects.push(new_body(
-        kind,
-        shape,
-        position,
-        rotation.normalize(),
-        mass,
-        inverse_inertia,
-    ));
+    world.world_objects.push(new_body(kind, shape, position, rotation.normalize(), mass, inverse_inertia));
     index
 }
 
@@ -195,53 +182,23 @@ pub fn create_plane_rigid_body_3d(world: &mut World, normal: Vec3, distance: f32
         distance: distance / length,
     });
     let index = world.world_objects.len();
-    world.world_objects.push(new_body(
-        RigidBodyType3D::Static,
-        shape,
-        Vec3::ZERO,
-        Quat::IDENTITY,
-        1.0,
-        Mat3::ZERO,
-    ));
+    world.world_objects.push(new_body(RigidBodyType3D::Static, shape, Vec3::ZERO, Quat::IDENTITY, 1.0, Mat3::ZERO));
     index
 }
 
-pub fn create_sphere_rigid_body_3d(
-    world: &mut World,
-    kind: RigidBodyType3D,
-    position: Vec3,
-    radius: f32,
-    mass: f32,
-) -> usize {
+pub fn create_sphere_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, position: Vec3, radius: f32, mass: f32) -> usize {
     assert!(position.is_finite() && radius.is_finite() && radius > 0.0);
     assert!(mass.is_finite() && mass > 0.0);
     let inverse = 5.0 / (2.0 * mass * radius * radius);
     let index = world.world_objects.len();
-    world.world_objects.push(new_body(
-        kind,
-        RigidBodyShape3D::Sphere(SphereRigidBody3D { radius }),
-        position,
-        Quat::IDENTITY,
-        mass,
-        Mat3::from_diagonal(Vec3::splat(inverse)),
-    ));
+    world.world_objects.push(new_body(kind, RigidBodyShape3D::Sphere(SphereRigidBody3D { radius }), position, Quat::IDENTITY, mass, Mat3::from_diagonal(Vec3::splat(inverse)),));
     index
 }
 
-pub fn create_mesh_rigid_body_3d(
-    world: &mut World,
-    kind: RigidBodyType3D,
-    position: Vec3,
-    rotation: Quat,
-    vertices: Vec<Vec3>,
-    mass: f32,
-) -> usize {
+pub fn create_mesh_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, position: Vec3, rotation: Quat, vertices: Vec<Vec3>, mass: f32) -> usize {
     assert!(position.is_finite() && rotation.is_finite() && rotation.length_squared() > 0.0);
     assert!(mass.is_finite() && mass > 0.0);
-    assert!(
-        vertices.len() >= 4 && vertices.iter().all(|v| v.is_finite()),
-        "mesh needs finite, non-coplanar vertices"
-    );
+    assert!(vertices.len() >= 4 && vertices.iter().all(|v| v.is_finite()), "mesh needs finite, non-coplanar vertices");
     let mut min = Vec3::splat(f32::INFINITY);
     let mut max = Vec3::splat(f32::NEG_INFINITY);
     let mut interior = Vec3::ZERO;
@@ -254,22 +211,9 @@ pub fn create_mesh_rigid_body_3d(
     assert!(scale.is_finite() && scale > 0.0 && interior.is_finite());
     let p0 = vertices[0];
     let epsilon = scale * 1.0e-6;
-    let edge = vertices
-        .iter()
-        .map(|&v| v - p0)
-        .find(|v| v.length() > epsilon)
-        .expect("mesh vertices must span a volume");
-    let face = vertices
-        .iter()
-        .map(|&v| v - p0)
-        .find(|v| edge.cross(*v).length() > epsilon * scale)
-        .expect("mesh vertices must span a volume");
-    assert!(
-        vertices
-            .iter()
-            .any(|&v| (v - p0).dot(edge.cross(face)).abs() > epsilon * scale * scale),
-        "mesh vertices must span a volume"
-    );
+    let edge = vertices.iter().map(|&v| v - p0).find(|v| v.length() > epsilon).expect("mesh vertices must span a volume");
+    let face = vertices.iter().map(|&v| v - p0).find(|v| edge.cross(*v).length() > epsilon * scale).expect("mesh vertices must span a volume");
+    assert!(vertices.iter().any(|&v| (v - p0).dot(edge.cross(face)).abs() > epsilon * scale * scale), "mesh vertices must span a volume");
     let dimensions = max - min;
     let squared = dimensions * dimensions;
     let inverse_inertia = Mat3::from_diagonal(Vec3::new(
@@ -297,9 +241,7 @@ pub fn create_mesh_rigid_body_3d(
 }
 
 pub fn destroy_rigid_body_3d(world: &mut World, index: usize) -> bool {
-    if index >= world.world_objects.len() {
-        return false;
-    }
+    if index >= world.world_objects.len() { return false; }
 
     let mut joint_index = 0;
     while joint_index < world.joints.len() {
@@ -308,12 +250,8 @@ pub fn destroy_rigid_body_3d(world: &mut World, index: usize) -> bool {
             world.joints.remove(joint_index);
             continue;
         }
-        if joint.first_rigid_body_index > index {
-            joint.first_rigid_body_index -= 1;
-        }
-        if joint.second_rigid_body_index > index {
-            joint.second_rigid_body_index -= 1;
-        }
+        if joint.first_rigid_body_index > index { joint.first_rigid_body_index -= 1; }
+        if joint.second_rigid_body_index > index { joint.second_rigid_body_index -= 1; }
         joint_index += 1;
     }
 
@@ -327,9 +265,7 @@ pub fn get_rigid_body_3d(world: &World, index: usize) -> Option<&RigidBody3D> {
 }
 
 pub fn apply_force_to_rigid_body_3d(world: &mut World, index: usize, force: Vec3) {
-    if !force.is_finite() {
-        return;
-    }
+    if !force.is_finite() { return; }
     if let Some(body) = world.world_objects.get_mut(index) {
         if body.inverse_mass > 0.0 {
             body.accumulated_force += force;
@@ -337,15 +273,8 @@ pub fn apply_force_to_rigid_body_3d(world: &mut World, index: usize, force: Vec3
     }
 }
 
-pub fn apply_force_at_point_to_rigid_body_3d(
-    world: &mut World,
-    index: usize,
-    force: Vec3,
-    world_point: Vec3,
-) {
-    if !force.is_finite() || !world_point.is_finite() {
-        return;
-    }
+pub fn apply_force_at_point_to_rigid_body_3d(world: &mut World, index: usize, force: Vec3, world_point: Vec3) {
+    if !force.is_finite() || !world_point.is_finite() { return; }
     if let Some(body) = world.world_objects.get_mut(index) {
         if body.inverse_mass > 0.0 {
             body.accumulated_force += force;
@@ -355,9 +284,7 @@ pub fn apply_force_at_point_to_rigid_body_3d(
 }
 
 pub fn apply_torque_to_rigid_body_3d(world: &mut World, index: usize, torque: Vec3) {
-    if !torque.is_finite() {
-        return;
-    }
+    if !torque.is_finite() { return; }
     if let Some(body) = world.world_objects.get_mut(index) {
         if body.inverse_mass > 0.0 {
             body.accumulated_torque += torque;
@@ -366,37 +293,21 @@ pub fn apply_torque_to_rigid_body_3d(world: &mut World, index: usize, torque: Ve
 }
 
 pub fn apply_impulse_to_rigid_body_3d(world: &mut World, index: usize, impulse: Vec3) {
-    if !impulse.is_finite() {
-        return;
-    }
+    if !impulse.is_finite() { return; }
     if let Some(body) = world.world_objects.get_mut(index) {
         body.velocity += impulse * body.inverse_mass;
     }
 }
 
-pub fn create_joint_3d(
-    world: &mut World,
-    body_a_index: usize,
-    body_b_index: usize,
-    world_anchor: Vec3,
-) -> usize {
+pub fn create_joint_3d(world: &mut World, body_a_index: usize, body_b_index: usize, world_anchor: Vec3) -> usize {
     assert!(body_a_index < world.world_objects.len() && body_b_index < world.world_objects.len());
     assert!(body_a_index != body_b_index);
     assert!(world_anchor.is_finite());
     let a = get_rigid_body_3d(world, body_a_index).unwrap();
     let b = get_rigid_body_3d(world, body_b_index).unwrap();
-    assert!(
-        a.rigid_body_type == RigidBodyType3D::Dynamic
-            || b.rigid_body_type == RigidBodyType3D::Dynamic
-    );
-    assert!(matches!(
-        a.shape,
-        RigidBodyShape3D::Sphere(_) | RigidBodyShape3D::Box(_)
-    ));
-    assert!(matches!(
-        b.shape,
-        RigidBodyShape3D::Sphere(_) | RigidBodyShape3D::Box(_)
-    ));
+    assert!(a.rigid_body_type == RigidBodyType3D::Dynamic || b.rigid_body_type == RigidBodyType3D::Dynamic);
+    assert!(matches!(a.shape, RigidBodyShape3D::Sphere(_) | RigidBodyShape3D::Box(_)));
+    assert!(matches!(b.shape, RigidBodyShape3D::Sphere(_) | RigidBodyShape3D::Box(_)));
 
     let local_a = a.transform.rotation.inverse() * (world_anchor - a.transform.position);
     let local_b = b.transform.rotation.inverse() * (world_anchor - b.transform.position);
@@ -405,70 +316,54 @@ pub fn create_joint_3d(
         first_rigid_body_index: body_a_index,
         second_rigid_body_index: body_b_index,
         local_anchor_a: local_a,
-        local_anchor_b: local_b,
+        local_anchor_b: local_b
     });
     result
 }
 
 pub fn destroy_joint_3d(world: &mut World, index: usize) -> bool {
-    if index >= world.joints.len() {
-        return false;
-    }
+    if index >= world.joints.len() { return false; }
     world.joints.remove(index);
     true
 }
 
 fn integrate_forces(world: &mut World, dt: f32) {
-    for body in &mut world.world_objects {
-        if body.inverse_mass == 0.0 {
-            continue;
-        }
+    world.world_objects.par_iter_mut().for_each(|body| {
+        if body.inverse_mass == 0.0 { return; }
         body.velocity += (world.gravity + body.accumulated_force * body.inverse_mass) * dt;
         body.angular_velocity += body.world_inverse_inertia() * body.accumulated_torque * dt;
-    }
+    });
 }
 
 fn integrate_transforms(world: &mut World, dt: f32) {
-    for body in &mut world.world_objects {
-        if body.inverse_mass == 0.0 {
-            continue;
-        }
+    world.world_objects.par_iter_mut().for_each(|body| {
+        if body.inverse_mass == 0.0 { return; }
         let center_of_mass = body.world_center_of_mass() + body.velocity * dt;
-        body.transform.rotation = (Quat::from_scaled_axis(body.angular_velocity * dt)
-            * body.transform.rotation)
-            .normalize();
-        body.transform.position =
-            center_of_mass - body.transform.rotation * body.local_center_of_mass();
-    }
+        body.transform.rotation = (Quat::from_scaled_axis(body.angular_velocity * dt) * body.transform.rotation).normalize();
+        body.transform.position = center_of_mass - body.transform.rotation * body.local_center_of_mass();
+    });
 }
 
 fn clear_forces(world: &mut World) {
-    for body in &mut world.world_objects {
+    world.world_objects.par_iter_mut().for_each(|body| {
         body.accumulated_force = Vec3::ZERO;
         body.accumulated_torque = Vec3::ZERO;
-    }
+    });
 }
 
 fn world_fixed_update(world: &mut World, dt: f32) {
     integrate_forces(world, dt);
     integrate_transforms(world, dt);
 
-    for pass in 0..16 {
+    for pass in 0..8 {
         for joint_index in 0..world.joints.len() {
             let joint = world.joints[joint_index];
             solve_ball_joint(world, &joint);
         }
-        if pass != 0 && pass != 3 && pass != 7 {
-            continue;
-        }
+        if pass != 0 && pass != 3 && pass != 7 { continue; }
         let collisions = collision_detection(world);
-        if collisions.is_empty() && world.joints.is_empty() {
-            break;
-        }
-        for collision in &collisions {
-            collision_response(world, collision);
-        }
+        if collisions.is_empty() && world.joints.is_empty() { break; }
+        collision_response(world, &collisions);
     }
-    world.collisions = collision_detection(world);
     clear_forces(world);
 }

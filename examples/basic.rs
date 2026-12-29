@@ -88,11 +88,11 @@ fn main() {
     let mut row_base = 0.5;
     let mut cubes_scales = Vec::new();
     for (count, spacing, size) in [
-        (30, 2.4, Vec3::new(1.5, 1.75, 0.9)),
-        (20, 2.4, Vec3::new(1.6, 0.44, 2.35)),
-        (40, 1.3, Vec3::new(1.3, 1.2, 0.74)),
-        (20, 2.4, Vec3::new(1.6, 0.4, 2.35)),
-        (60, 0.8, Vec3::new(0.9, 0.65, 0.52)),
+        (10, 2.4, Vec3::new(1.5, 1.75, 0.9)),
+        (10, 2.4, Vec3::new(1.6, 0.44, 2.35)),
+        (10, 1.3, Vec3::new(1.3, 1.2, 0.74)),
+        (10, 2.4, Vec3::new(1.6, 0.4, 2.35)),
+        (10, 2.5, Vec3::new(5.0, 5.0, 5.0)),
     ] {
         let y = row_base + size.y * 0.5;
         for index in 0..count {
@@ -103,7 +103,7 @@ fn main() {
                 Vec3::new(3.5, y, z),
                 Quat::IDENTITY,
                 size,
-                100.0,
+                200.0,
             ));
             cubes_scales.push(size);
             if boxes.len() == 1 {
@@ -150,11 +150,12 @@ fn main() {
 
         row_base += size.y;
     }
-    let projectile_interval = 2.0;
-    let projectile_total = 1;
+
+    let projectile_interval = 1.0;
+    let projectile_total = 50;
     let projectile_origin = Vec3::new(-7.5, 0.6, -0.25);
     let projectile_velocity = Vec3::new(15.0, 2.65, 0.0) * 10.0;
-    let projectile_radius = 1.0;
+    let projectile_radius = 0.6;
     let projectile_mass = 100.0;
     let mut projectile_ids = Vec::new();
     let mut projectile_timer = 0.0;
@@ -182,7 +183,7 @@ fn main() {
             projectile_ids.push(id);
 
             if projectile_ids.len() == 1 {
-                spheres[0].load_one_model(&app, "./models/common_soccer_ball.glb");
+                spheres[0].load_one_model(&app, "./models/cube.glb");
 
                 set_body_mesh_transform(
                     &mut spheres[0],

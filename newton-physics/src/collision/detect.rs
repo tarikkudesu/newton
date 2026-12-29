@@ -1,7 +1,9 @@
+use rayon::prelude::*;
 use super::mpr::mpr;
 use crate::body::{RigidBody3D, RigidBodyShape3D};
 use crate::math::safe_normalize;
 use crate::world::{Collision3D, World};
+use rayon::iter::IntoParallelIterator;
 use simplemath::Vec3;
 
 type Contact = (Vec3, Vec3, f32);
@@ -11,13 +13,13 @@ fn flip((point, normal, depth): Contact) -> Contact {
 }
 
 pub(crate) fn collision_detection(world: &World) -> Vec<Collision3D> {
-    let mut contacts = Vec::new();
-    for i in 0..world.world_objects.len() {
-        for j in (i + 1)..world.world_objects.len() {
+    let count = world.world_objects.len();
+    let contacts: Vec<Vec<Collision3D>> = (0..count).into_par_iter().map(|i| {
+        let mut found: Vec<Collision3D> = Vec::new();
+        for j in (i + 1)..count {
             let a = &world.world_objects[i];
             let b = &world.world_objects[j];
             if a.inverse_mass == 0.0 && b.inverse_mass == 0.0 { continue; }
-
             let result = match (&a.shape, &b.shape) {
                 (RigidBodyShape3D::Box(_),      RigidBodyShape3D::Box(_))           => box_box(a, b),
                 (RigidBodyShape3D::Sphere(_),   RigidBodyShape3D::Sphere(_))        => sphere_sphere(a, b),
@@ -37,7 +39,7 @@ pub(crate) fn collision_detection(world: &World) -> Vec<Collision3D> {
                 _ => None,
             };
             if let Some((point, normal, depth)) = result {
-                contacts.push(Collision3D {
+                found.push(Collision3D {
                     first_rigid_body_index: i,
                     second_rigid_body_index: j,
                     collision_point: point,
@@ -46,8 +48,9 @@ pub(crate) fn collision_detection(world: &World) -> Vec<Collision3D> {
                 });
             }
         }
-    }
-    contacts
+        found
+    }).collect();
+    contacts.concat()
 }
 
 fn sphere_sphere(a: &RigidBody3D, b: &RigidBody3D) -> Option<Contact> {
@@ -83,16 +86,21 @@ fn sphere_plane(sphere: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
 
 fn box_corners(body: &RigidBody3D) -> [Vec3; 8] {
     let h = body.half_dimensions();
-    let mut result = [Vec3::ZERO; 8];
-    for (i, corner) in result.iter_mut().enumerate() {
-        let local = Vec3::new(
-            if i & 1 == 0 { -h.x } else { h.x },
-            if i & 2 == 0 { -h.y } else { h.y },
-            if i & 4 == 0 { -h.z } else { h.z },
-        );
-        *corner = body.transform.position + body.transform.rotation * local;
+    let mut corners = [
+        Vec3::new(-h.x, -h.y, -h.z),
+        Vec3::new( h.x, -h.y, -h.z),
+        Vec3::new(-h.x,  h.y, -h.z),
+        Vec3::new( h.x,  h.y, -h.z),
+        Vec3::new(-h.x, -h.y,  h.z),
+        Vec3::new( h.x, -h.y,  h.z),
+        Vec3::new(-h.x,  h.y,  h.z),
+        Vec3::new( h.x,  h.y,  h.z),
+    ];
+
+    for i in 0..8 {
+        corners[i] = body.transform.position + body.transform.rotation * corners[i];
     }
-    result
+    corners
 }
 
 fn box_plane(body: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
@@ -140,8 +148,7 @@ fn box_sphere(body: &RigidBody3D, sphere: &RigidBody3D) -> Option<Contact> {
     };
     let sign = if local.dot(axis) < 0.0 { -1.0 } else { 1.0 };
     let local_normal = axis * sign;
-    let point =
-        body.transform.position + body.transform.rotation * (local + local_normal * face.dot(axis));
+    let point = body.transform.position + body.transform.rotation * (local + local_normal * face.dot(axis));
     Some((
         point,
         body.transform.rotation * local_normal,
