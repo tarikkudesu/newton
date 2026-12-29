@@ -7,3 +7,6 @@ edition = "2021"
 newton-renderer = { path = "./newton-renderer" }
 newton-physics = { path = "./newton-physics" }
 simplemath = { path = "./simplemath" }
+
+[profile.release]
+debug = true

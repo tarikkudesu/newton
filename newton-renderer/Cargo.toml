@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 pollster = "1.0.3"
-sdl3 = {version= "0.23.0", features = ["raw-window-handle", "build-from-source"] }
+sdl3 = {version= "0.23.0", features = ["raw-window-handle", "build-from-source", "static-link"] }
 wgpu = "31.0.1"
 env_logger = "0.11" 
 raw-window-handle = "0.6"
@@ -14,3 +14,6 @@ SIMD_GameDeve_Math_Lib = { path = "../LibGameDevMath" }
 easy-gltf = "1.1.5"
 bytemuck = "1.25.2"
 rand = "0.10.5"
+
+[profile.release]
+debug = true

@@ -7,3 +7,5 @@ edition = "2024"
 bytemuck = {version = "1.25.2",  features = ["derive", "nightly_portable_simd"]}
 
 
+[profile.release]
+debug = true
