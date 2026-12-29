@@ -104,21 +104,25 @@ fn box_corners(body: &RigidBody3D) -> [Vec3; 8] {
 }
 
 fn box_plane(body: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
+    vertices_plane(box_corners(body).into_iter(), plane)
+}
+
+fn vertices_plane(vertices: impl Iterator<Item = Vec3> + Clone, plane: &RigidBody3D) -> Option<Contact> {
     let RigidBodyShape3D::Plane(p) = &plane.shape else { return None; };
-    let mut deepest = 0.0;
-    let mut point = Vec3::ZERO;
-    for corner in box_corners(body) {
-        let depth = p.distance - p.normal.dot(corner);
-        if depth > deepest {
-            deepest = depth;
-            point = corner + p.normal * depth;
+    let depth = |v: Vec3| p.distance - p.normal.dot(v);
+    let deepest = vertices.clone().map(depth).fold(0.0, f32::max);
+    if deepest <= 0.0 { return None; }
+
+    let mut sum = Vec3::ZERO;
+    let mut count = 0;
+    for v in vertices {
+        if deepest - depth(v) <= 0.001 {
+            sum += v;
+            count += 1;
         }
     }
-    if deepest > 0.0 {
-        Some((point, -p.normal, deepest))
-    } else {
-        None
-    }
+    let center = sum / count as f32;
+    Some((center + p.normal * depth(center), -p.normal, deepest))
 }
 
 fn box_sphere(body: &RigidBody3D, sphere: &RigidBody3D) -> Option<Contact> {
@@ -216,26 +220,8 @@ fn mesh_plane(body: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
         _ => return None,
     };
 
-    let p = match &plane.shape {
-        RigidBodyShape3D::Plane(pl) => pl,
-        _ => return None,
-    };
-
-    let mut deepest = 0.0;
-    let mut point = Vec3::ZERO;
-    for &vertex in mesh.vertices.iter() {
-        let world_vertex = body.transform.position + body.transform.rotation * vertex;
-        let depth = p.distance - p.normal.dot(world_vertex);
-        if depth > deepest {
-            deepest = depth;
-            point = world_vertex + p.normal * depth;
-        }
-    }
-    if deepest > 0.0 {
-        Some((point, -p.normal, deepest))
-    } else {
-        None
-    }
+    let vertices = mesh.vertices.iter().map(|&v| body.transform.position + body.transform.rotation * v);
+    vertices_plane(vertices, plane)
 }
 
 fn mesh_convex(a: &RigidBody3D, b: &RigidBody3D) -> Option<Contact> {

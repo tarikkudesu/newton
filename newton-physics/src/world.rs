@@ -332,6 +332,7 @@ fn integrate_forces(world: &mut World, dt: f32) {
         if body.inverse_mass == 0.0 { return; }
         body.velocity += (world.gravity + body.accumulated_force * body.inverse_mass) * dt;
         body.angular_velocity += body.world_inverse_inertia() * body.accumulated_torque * dt;
+        body.angular_velocity = body.angular_velocity * (-0.5 * dt).exp();
     });
 }
 
@@ -364,6 +365,19 @@ fn world_fixed_update(world: &mut World, dt: f32) {
         let collisions = collision_detection(world);
         if collisions.is_empty() && world.joints.is_empty() { break; }
         collision_response(world, &collisions);
+        if pass == 7 {
+            for c in &collisions {
+                let alignment = c.collision_normal.dot(world.gravity);
+                if alignment == 0.0 { continue; }
+                let index = if alignment > 0.0 { c.first_rigid_body_index } else { c.second_rigid_body_index };
+                let body = &mut world.world_objects[index];
+                if body.inverse_mass > 0.0 && body.velocity.length_squared() < 1.0e-6
+                    && body.angular_velocity.length_squared() < 1.0e-6 {
+                    body.velocity = Vec3::ZERO;
+                    body.angular_velocity = Vec3::ZERO;
+                }
+            }
+        }
     }
     clear_forces(world);
 }
