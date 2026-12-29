@@ -73,7 +73,7 @@ pub fn init_world() -> World {
         time_scale: 1.0,
         accumulated_time: 0.0,
         gravity: Vec3::new(0.0, -9.81, 0.0),
-        fixed_time_step: 1.0 / 120.0,
+        fixed_time_step: 1.0 / 100.0,
         world_objects: Vec::new(),
         collisions: Vec::new(),
         last_frame_at: None,
@@ -365,6 +365,5 @@ fn world_fixed_update(world: &mut World, dt: f32) {
         if collisions.is_empty() && world.joints.is_empty() { break; }
         collision_response(world, &collisions);
     }
-    world.collisions = collision_detection(world);
     clear_forces(world);
 }

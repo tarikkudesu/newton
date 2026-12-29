@@ -48,13 +48,7 @@ fn velocity_at(body: &RigidBody3D, offset: Vec3) -> Vec3 {
     body.velocity + body.angular_velocity.cross(offset)
 }
 
-fn impulse_denominator(
-    a: &RigidBody3D,
-    b: &RigidBody3D,
-    ra: Vec3,
-    rb: Vec3,
-    direction: Vec3,
-) -> f32 {
+fn impulse_denominator(a: &RigidBody3D, b: &RigidBody3D, ra: Vec3, rb: Vec3, direction: Vec3) -> f32 {
     let angular_a = (a.world_inverse_inertia() * ra.cross(direction)).cross(ra);
     let angular_b = (b.world_inverse_inertia() * rb.cross(direction)).cross(rb);
     a.inverse_mass + b.inverse_mass + direction.dot(angular_a + angular_b)
