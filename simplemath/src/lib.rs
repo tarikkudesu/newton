@@ -1,4 +1,7 @@
-use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
+use std::{
+    iter::Sum,
+    ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign},
+};
 
 #[derive(Copy, Clone, Debug)]
 pub struct Vec3 {
@@ -70,6 +73,12 @@ impl Vec3 {
     }
     pub fn max_element(self) -> f32 {
         self.x.max(self.y).max(self.z)
+    }
+}
+
+impl Sum for Vec3 {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Vec3::ZERO, |acc, v| acc + v)
     }
 }
 

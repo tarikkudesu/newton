@@ -1,5 +1,5 @@
 #![feature(portable_simd)]
-use std::simd::f32x32;
+use std::{simd::f32x32, sync::Arc};
 
 use newton_physics::{
     apply_impulse_to_rigid_body_3d, create_mesh_rigid_body_3d, create_plane_rigid_body_3d,
@@ -72,6 +72,7 @@ fn main() {
     let mut world = init_world();
     let (sdl, video, mut app, mut events) = init();
     app.render_start();
+    app.set_clear_color((0.1, 0.2, 0.6, 1.0));
     start_world(&mut world);
     set_world_gravity(&mut world, Vec3::new(0.0, -9.81, 0.0));
     set_world_time(&mut world, 0.6);
@@ -83,30 +84,52 @@ fn main() {
     let mut buildings_ids = Vec::new();
     let mut humanoid = vec![Models::new(&mut app)];
     let mut humanoid_ids = Vec::new();
-
+    let mut plane_vertices = Arc::new(Vec::new());
     for (file, size, position, mass) in [
-        ("models/humanoid.glb", 1.0, Vec3::new(0.0, 23.0, 0.0), 80.0),
+        ("models/Merged.glb", 10.0, Vec3::new(0.0, 23.0, 0.0), 80.0),
         (
             "models/building.glb",
             0.05,
             Vec3::new(2.0, 0.0, 0.0),
-            12080.0,
+            2200.0,
         ),
         (
             "models/building.glb",
             0.05,
             Vec3::new(-2.0, 0.0, 0.0),
-            12080.0,
+            2200.0,
         ),
     ] {
-        if file == "models/humanoid.glb" {
+        if file == "models/Merged.glb" {
             humanoid[0].load_one_model(&app, file);
-            let vertices = humanoid[0]
-                .get_vertices(humanoid[0].len() - 1)
-                .iter()
-                .map(|v| *v * size)
-                .collect();
+            plane_vertices = Arc::new(
+                humanoid[0]
+                    .get_vertices(humanoid[0].len() - 1)
+                    .iter()
+                    .map(|v| *v * size)
+                    .collect(),
+            );
             humanoid_ids.push((
+                create_mesh_rigid_body_3d(
+                    &mut world,
+                    Dynamic,
+                    position,
+                    Quat::IDENTITY,
+                    plane_vertices.clone(),
+                    mass,
+                ),
+                size,
+            ));
+        } else {
+            buildings[0].load_one_model(&app, file);
+            let vertices = Arc::new(
+                buildings[0]
+                    .get_vertices(buildings[0].len() - 1)
+                    .iter()
+                    .map(|v| *v * size)
+                    .collect(),
+            );
+            buildings_ids.push((
                 create_mesh_rigid_body_3d(
                     &mut world,
                     Dynamic,
@@ -117,38 +140,25 @@ fn main() {
                 ),
                 size,
             ));
-        } else {
-            buildings[0].load_one_model(&app, file);
-            let vertices = buildings[0]
-                .get_vertices(buildings[0].len() - 1)
-                .iter()
-                .map(|v| *v * size)
-                .collect();
-            buildings_ids.push((
-                create_mesh_rigid_body_3d(
-                    &mut world,
-                    Dynamic,
-                    position,
-                    Quat::IDENTITY,
-                    vertices,
-                    20.0,
-                ),
-                size,
-            ));
         }
     }
 
-    let projectile_mass = 40.0_f32;
-    let projectile_speed = 100.0_f32;
-    let projectile_interval = 1.0_f32;
-    let projectile_size = 1.0;
-    let projectile_origin = Vec3::new(0.0, 5.0, -600.0);
-    let projectile_target = Vec3::new(0.0, 5.0, 600.0);
+    let projectile_mass = 30.0_f32;
+    let projectile_speed = 1000.0_f32;
+    let projectile_interval = 2.0_f32;
+    let projectile_size = 10.0;
+    let projectile_origin = Vec3::new(0.0, 5.0, -60.0);
+    let projectile_target = Vec3::new(5.0, 5.0, 60.0);
     let projectile_direction = (projectile_target - projectile_origin).normalize();
     let mut projectile_timer = 0.0_f32;
     let up = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0));
     let mut projectile_num = 0;
-    let projectile_max = 30;
+    let projectile_max = 100;
+    app.cam.position = Vec3f32x32::new(
+        f32x32::splat(0.0),
+        f32x32::splat(30.0),
+        f32x32::splat(-100.0),
+    );
     app.render_end();
     loop {
         app.render_start();
@@ -157,11 +167,6 @@ fn main() {
         projectile_timer += frame_time;
         if projectile_num < projectile_max && projectile_timer >= projectile_interval {
             projectile_timer = 0.0;
-            let vertices = humanoid[0]
-                .get_vertices(0)
-                .iter()
-                .map(|v| *v * projectile_size)
-                .collect();
             let humanoid_last_index = humanoid
                 .last()
                 .expect("expected at least one humanoid model")
@@ -184,9 +189,9 @@ fn main() {
                 create_mesh_rigid_body_3d(
                     &mut world,
                     Dynamic,
-                    Vec3::new(0.0, 50.0, -30.0),
-                    Quat::IDENTITY,
-                    vertices,
+                    Vec3::new(10.0, 500.0, -1230.0),
+                    Quat::from_scaled_axis(Vec3::new(0.0, 3.50, 0.0)),
+                    plane_vertices.clone(),
                     projectile_mass,
                 ),
                 projectile_size,
@@ -203,13 +208,14 @@ fn main() {
             projectile_num = projectile_num + 1;
         }
 
-        world_loop(&mut world, frame_time);
+        world_loop(&mut world, frame_time * 2.0);
         let keys = events.keyboard_state();
         let relative_mouse = events.relative_mouse_state();
-        let speed = f32x32::splat(frame_time * 100.0);
+        let speed = f32x32::splat((1.0 / 120.0) * 100.0);
+
         app.cam.rotate(
-            f32x32::splat(-relative_mouse.y()) * speed,
-            f32x32::splat(relative_mouse.x()) * speed,
+            f32x32::splat(-relative_mouse.y() * (1.0 / 120.0) * 30.0),
+            f32x32::splat(relative_mouse.x() * (1.0 / 120.0) * 30.0),
         );
         if keys.is_scancode_pressed(Scancode::E) {
             app.cam.move_cam(up * speed);

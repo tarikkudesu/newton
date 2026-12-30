@@ -150,8 +150,8 @@ fn main() {
 
     let projectile_interval = 1.0;
     let projectile_total = 50;
-    let projectile_origin = Vec3::new(-7.5, 0.6, -0.25);
-    let projectile_velocity = Vec3::new(15.0, 1.0, 0.0) * 10.0;
+    let projectile_origin = Vec3::new(-7.5, 0.2, -0.25);
+    let projectile_velocity = Vec3::new(15.0, 0.2, 0.0) * 10.0;
     let projectile_radius = 0.6;
     let projectile_mass = 100.0;
 

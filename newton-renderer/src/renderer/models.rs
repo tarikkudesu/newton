@@ -725,7 +725,6 @@ impl Modelx32 {
 
             match scene.models[0].indices() {
                 Some(indecies) => {
-                    println!("indeces: {:?}", indecies);
                     let mut inx = Vec::with_capacity((indecies.len() + 31) / 32);
                     for i in 0..(indecies.len() / 32) {
                         let slice = &indecies.as_slice()[(i * 32)..((i + 1) * 32)];
@@ -764,18 +763,10 @@ impl Modelx32 {
                 vmin = vmin.min(uv[1]);
                 vmax = vmax.max(uv[1]);
             }
-            let mat = scene.models[0].material();
-            println!("tex: max(B-R)={} maxB={}", max_b_minus_r, max_b);
-            println!("UV u=[{},{}] v=[{},{}]", umin, umax, vmin, vmax);
-            println!("base_factor={:?}", mat.pbr.base_color_factor);
-            println!("has_emissive_tex={:?}", mat.emissive.factor);
-            println!("has_normal={:?}", mat.normal.is_some());
-            println!("has_metallic_rough={}", mat.pbr.metallic_texture.is_some());
-            println!("has_occlusion={}", mat.occlusion.is_some());
+
             self.vertices[index as usize] = Arc::new(vertices);
             self.tex_coords[index as usize] = Arc::new(tex_coords);
             self.vertex_count[index as usize] = vertex_arr.len() as u32;
-            println!("texture: {:?}", texture);
             self.texture[index as usize].load(
                 &texture,
                 texture.width(),
