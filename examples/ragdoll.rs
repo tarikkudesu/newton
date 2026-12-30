@@ -1,12 +1,21 @@
+#![feature(portable_simd)]
+use std::simd::f32x32;
+
 use newton_physics::{
     apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_joint_3d,
-    create_plane_rigid_body_3d, create_sphere_rigid_body_3d, get_frame_time, get_rigid_body_3d,
-    init_world, rigid_body_3d_dimensions, rigid_body_3d_position, rigid_body_3d_rotation,
-    set_world_gravity, set_world_time, start_world, world_loop, RigidBody3D,
-    RigidBodyType3D::Dynamic, RigidBodyType3D::Static, World,
+    create_plane_rigid_body_3d, create_sphere_rigid_body_3d, destroy_world, get_frame_time,
+    get_rigid_body_3d, init_world, rigid_body_3d_dimensions, rigid_body_3d_position,
+    rigid_body_3d_rotation, set_world_gravity, set_world_time, start_world, world_loop,
+    RigidBody3D,
+    RigidBodyType3D::{Dynamic, Static},
+    World,
 };
 
-use newton_renderer::{init, Event, Keycode, Models};
+use newton_renderer::{
+    init,
+    renderer::models::CloneResult::{InModel, InNewModel},
+    Event, Keycode, Models, Scancode, Vec3f32x32,
+};
 use simplemath::{Quat, Vec3};
 
 fn set_mesh_transform(
@@ -69,21 +78,30 @@ fn main() {
     set_world_gravity(&mut world, Vec3::new(0.0, -9.81, 0.0));
     set_world_time(&mut world, 1.0);
 
-    let mut box_object_ids: Vec<usize> = Vec::new();
+    let mut box_object_ids: Vec<(usize, [f32; 3])> = Vec::new();
+    let mut boxes = Vec::new();
 
-    create_plane_rigid_body_3d(&mut world, Vec3::new(0.0, 1.0, 0.0), 0.0);
+    boxes.push(Models::new(&mut app));
+    let mut spheres = vec![Models::new(&mut app)];
+
+    let plane_id = create_plane_rigid_body_3d(&mut world, Vec3::new(0.0, 1.0, 0.0), 0.0);
+    let mut plane = Models::new(&mut app);
+    plane.load_one_model(&app, "./models/chessboard.glb");
 
     let bar_y = 10.0_f32;
     let spacing = 1.2_f32;
     let cube_size = Vec3::splat(0.8);
 
-    let bar = create_box_rigid_body_3d(
-        &mut world,
-        Static,
-        Vec3::new(0.0, bar_y, 0.0),
-        Quat::IDENTITY,
-        Vec3::new(7.0, 0.3, 0.3),
-        1.0,
+    let bar = (
+        create_box_rigid_body_3d(
+            &mut world,
+            Static,
+            Vec3::new(0.0, bar_y, 0.0),
+            Quat::IDENTITY,
+            Vec3::new(7.0, 0.3, 0.3),
+            1.0,
+        ),
+        [7.0, 0.3, 0.3],
     );
     box_object_ids.push(bar);
 
@@ -253,28 +271,50 @@ fn main() {
         1.0,
     );
 
-    box_object_ids.push(c00);
-    box_object_ids.push(c01);
-    box_object_ids.push(c02);
-    box_object_ids.push(c03);
-    box_object_ids.push(c10);
-    box_object_ids.push(c11);
-    box_object_ids.push(c12);
-    box_object_ids.push(c13);
-    box_object_ids.push(c20);
-    box_object_ids.push(c21);
-    box_object_ids.push(c22);
-    box_object_ids.push(c23);
-    box_object_ids.push(c30);
-    box_object_ids.push(c31);
-    box_object_ids.push(c32);
-    box_object_ids.push(c33);
-    box_object_ids.push(c40);
-    box_object_ids.push(c41);
-    box_object_ids.push(c42);
-    box_object_ids.push(c43);
+    box_object_ids.push((c00, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c01, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c02, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c03, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c10, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c11, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c12, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c13, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c20, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c21, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c22, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c23, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c30, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c31, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c32, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c33, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c40, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c41, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c42, [cube_size.x, cube_size.y, cube_size.z]));
+    box_object_ids.push((c43, [cube_size.x, cube_size.y, cube_size.z]));
 
-    create_joint_3d(&mut world, bar, c00, Vec3::new(x0, bar_y - 0.5, 0.0));
+    for i in 0..box_object_ids.len() {
+        if i == 0 {
+            boxes[0].load_one_model(&app, "./models/cubie.glb");
+            continue;
+        }
+        let len = boxes.last_mut().expect("expected at least one model").len();
+        match boxes
+            .last_mut()
+            .expect("expected at least one model")
+            .clone_model(len - 1, &mut app)
+        {
+            InModel(index) => {}
+            InNewModel(model) => {
+                boxes.push(model);
+            }
+            _ => {
+                eprintln!("catched error: out of index range");
+                std::process::exit(0);
+            }
+        }
+    }
+
+    create_joint_3d(&mut world, bar.0, c00, Vec3::new(x0, bar_y - 0.5, 0.0));
     create_joint_3d(
         &mut world,
         c00,
@@ -293,7 +333,7 @@ fn main() {
         c03,
         Vec3::new(x0, bar_y - 1.0 - 2.5 * spacing, 0.0),
     );
-    create_joint_3d(&mut world, bar, c10, Vec3::new(x1, bar_y - 0.5, 0.0));
+    create_joint_3d(&mut world, bar.0, c10, Vec3::new(x1, bar_y - 0.5, 0.0));
     create_joint_3d(
         &mut world,
         c10,
@@ -312,7 +352,7 @@ fn main() {
         c13,
         Vec3::new(x1, bar_y - 1.0 - 2.5 * spacing, 0.0),
     );
-    create_joint_3d(&mut world, bar, c20, Vec3::new(x2, bar_y - 0.5, 0.0));
+    create_joint_3d(&mut world, bar.0, c20, Vec3::new(x2, bar_y - 0.5, 0.0));
     create_joint_3d(
         &mut world,
         c20,
@@ -331,7 +371,7 @@ fn main() {
         c23,
         Vec3::new(x2, bar_y - 1.0 - 2.5 * spacing, 0.0),
     );
-    create_joint_3d(&mut world, bar, c30, Vec3::new(x3, bar_y - 0.5, 0.0));
+    create_joint_3d(&mut world, bar.0, c30, Vec3::new(x3, bar_y - 0.5, 0.0));
     create_joint_3d(
         &mut world,
         c30,
@@ -350,7 +390,7 @@ fn main() {
         c33,
         Vec3::new(x3, bar_y - 1.0 - 2.5 * spacing, 0.0),
     );
-    create_joint_3d(&mut world, bar, c40, Vec3::new(x4, bar_y - 0.5, 0.0));
+    create_joint_3d(&mut world, bar.0, c40, Vec3::new(x4, bar_y - 0.5, 0.0));
     create_joint_3d(
         &mut world,
         c40,
@@ -370,19 +410,22 @@ fn main() {
         Vec3::new(x4, bar_y - 1.0 - 2.5 * spacing, 0.0),
     );
 
-    let projectile_total = 5;
+    let projectile_total = 30;
     let projectile_mass = 2.0_f32;
-    let projectile_speed = 18.0_f32;
+    let projectile_speed = 180.0_f32;
     let projectile_radius = 1.35_f32;
-    let projectile_interval = 2.0_f32;
+    let projectile_interval = 1.0_f32;
     let projectile_origin = Vec3::new(2.0, 7.0, 6.0);
     let projectile_target = Vec3::new(-2.0, 7.0, -6.0);
     let projectile_direction = (projectile_target - projectile_origin).normalize();
     let mut projectile_ids: Vec<usize> = Vec::new();
     let mut projectile_timer = 0.0_f32;
     let mut projectiles_fired = 0;
+    let up = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0));
 
+    app.render_end();
     loop {
+        app.render_start();
         let frame_time = get_frame_time(&mut world);
 
         projectile_timer += frame_time;
@@ -398,10 +441,108 @@ fn main() {
             projectile_ids.push(id);
             let impulse = projectile_direction * projectile_speed * projectile_mass;
             apply_impulse_to_rigid_body_3d(&mut world, id, impulse);
+
+            if projectile_ids.len() == 1 {
+                spheres[0].load_one_model(&app, "./models/sphere.glb");
+            } else {
+                let model = spheres.last_mut().unwrap();
+
+                match model.clone_model(model.len() - 1, &mut app) {
+                    InModel(index) => {}
+                    InNewModel(model) => {
+                        spheres.push(model);
+                    }
+                    _ => {}
+                }
+            }
+
             projectiles_fired += 1;
         }
 
         world_loop(&mut world, frame_time);
+        let keys = events.keyboard_state();
+        let relative_mouse = events.relative_mouse_state();
+        let speed = f32x32::splat(frame_time * 30.0);
+
+        app.cam.rotate(
+            f32x32::splat(-relative_mouse.y() * frame_time * 30.0),
+            f32x32::splat(relative_mouse.x() * frame_time * 30.0),
+        );
+        if keys.is_scancode_pressed(Scancode::E) {
+            app.cam.move_cam(up * speed);
+        }
+
+        if keys.is_scancode_pressed(Scancode::Q) {
+            app.cam.move_cam(up * -speed);
+        }
+
+        if keys.is_scancode_pressed(Scancode::W) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position) * speed);
+        }
+
+        if keys.is_scancode_pressed(Scancode::S) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position) * -speed);
+        }
+
+        if keys.is_scancode_pressed(Scancode::A) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position).cross(&up) * -speed);
+        }
+
+        if keys.is_scancode_pressed(Scancode::D) {
+            app.cam
+                .move_cam((app.cam.look_at - app.cam.position).cross(&up) * speed);
+        }
+
+        for event in events.poll_iter() {
+            match event {
+                Event::Quit { .. }
+                | Event::KeyDown {
+                    keycode: Some(Keycode::Escape),
+                    ..
+                } => {
+                    destroy_world(&mut world);
+                    std::process::exit(0);
+                }
+                _ => {}
+            }
+        }
+
         // draw objects
+        for i in 0..spheres.len() {
+            for j in 0..spheres[i].len() {
+                let index = i * 32 + j as usize;
+                let body = world.get_rigid_body_3d_mut(projectile_ids[index]).unwrap();
+
+                set_body_mesh_transform(&mut spheres[i], j, body, [projectile_radius * 2.0; 3]);
+            }
+            spheres[i].draw_all(&mut app);
+        }
+
+        for i in 0..boxes.len() {
+            let len = boxes[i].len();
+            for j in 0..len {
+                set_body_mesh_transform(
+                    &mut boxes[i],
+                    j,
+                    get_rigid_body_3d(&world, box_object_ids[i * 32 + j as usize].0)
+                        .expect("expected rigid body"),
+                    box_object_ids[i * 32 + j as usize].1,
+                );
+            }
+            boxes[i].draw_all(&mut app);
+        }
+        set_body_mesh_transform(
+            &mut plane,
+            0,
+            world.get_rigid_body_3d_mut(plane_id).unwrap(),
+            [1000.0; 3],
+        );
+
+        plane.draw(&mut app, 0);
+
+        app.render_end();
     }
 }
