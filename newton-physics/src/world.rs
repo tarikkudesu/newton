@@ -150,7 +150,7 @@ fn new_body(kind: RigidBodyType3D, shape: RigidBodyShape3D, position: Vec3, rota
         transform: Transform3D { position, rotation },
         inverse_mass: if dynamic { 1.0 / mass } else { 0.0 },
         inverse_inertia: if dynamic { inverse_inertia } else { Mat3::ZERO },
-        bounciness: 0.0,
+        bounciness: 0.5,
         friction: 0.5,
     }
 }

@@ -201,21 +201,21 @@ fn main() {
     let mut wireframe_lock = false;
     let mut is_wireframe = false;
     app.render_end();
-    let mut fps = 0.0f64;
+    let mut fps_sum = 0.0f64;
+    let mut fps = String::from("--");
     let mut fps_counter = 0;
     loop {
         let frame_time = get_frame_time(&mut world);
-        if fps_counter >= 15 {
-            fps /= 15.0;
-            app.window
-                .set_title(&format!("ft_newton: fps({})", fps as i32));
-            fps = 0.0;
-            fps_counter = 0;
-        }
-
-        if (1.0f64 / frame_time as f64).is_finite() {
-            fps += 1.0f64 / frame_time as f64;
+        let frame_fps = 1.0 / f64::from(frame_time);
+        if frame_fps.is_finite() {
+            fps_sum += frame_fps;
             fps_counter += 1;
+        }
+        let fps_updated = fps_counter >= 15;
+        if fps_updated {
+            fps = format!("{:.0}", fps_sum / f64::from(fps_counter));
+            fps_sum = 0.0;
+            fps_counter = 0;
         }
         let keys = event.keyboard_state();
         if keys.is_scancode_pressed(Scancode::M) {
@@ -228,7 +228,6 @@ fn main() {
             wireframe_lock = false;
         }
         app.render_start();
-
 
         let keys = event.keyboard_state();
         let camera_speed = 20.0 * frame_time;
@@ -305,19 +304,22 @@ fn main() {
         }
 
         let settings = (time_scale, gravity, bird_speed, launch_angle, paused);
-        if last_settings != Some(settings) {
+        let settings_changed = last_settings != Some(settings);
+        if settings_changed {
             set_world_time(&mut world, if paused { 0.0 } else { time_scale });
             set_world_gravity(&mut world, Vec3::new(0.0, -gravity, 0.0));
+            last_settings = Some(settings);
+        }
+        if settings_changed || fps_updated {
             let status = if paused { "PAUSED" } else { "Newton" };
             let angle = launch_angle.to_degrees();
             let title = format!(
-                "{status} | Q/E Time {time_scale:.2}x | F/G Gravity {gravity:.2} m/s² | \
+                "{status} | {fps} FPS | Q/E Time {time_scale:.2}x | F/G Gravity {gravity:.2} m/s² | \
                  ←/→ Speed {bird_speed:.1} m/s | ↓/↑ Angle {angle:.1}° | P Pause | R Reset | Space Fire"
             );
             app.window
                 .set_title(&title)
                 .expect("failed to update window title");
-            last_settings = Some(settings);
         }
 
         if shoot && bird_ids.len() < projectile_limit {
