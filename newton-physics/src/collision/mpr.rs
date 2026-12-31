@@ -1,12 +1,5 @@
 use super::helpers::{
-    minkowski_support,
-    normal_toward_origin,
-    origin_ray_lies_outside_face,
-    outward_portal_normal,
-    reconstruct_contact_points,
-    replace_portal_vertex,
-    MinkowskiSupportData,
-    SupportMap,
+    minkowski_support, normal_toward_origin, origin_ray_lies_outside_face, outward_portal_normal, reconstruct_contact_points, replace_portal_vertex, MinkowskiSupportData, SupportMap,
 };
 use simplemath::Vec3;
 
@@ -17,21 +10,13 @@ const PORTAL_REFINEMENT_ITERATIONS: usize = 64;
 const PENETRATION_ITERATIONS: usize = 64;
 
 pub(crate) struct PenetrationInfo {
-    pub(crate) normal:      Vec3,
-    pub(crate) depth:       f32,
-    pub(crate) contact_a:   Vec3,
-    pub(crate) contact_b:   Vec3,
+    pub(crate) normal: Vec3,
+    pub(crate) depth: f32,
+    pub(crate) contact_a: Vec3,
+    pub(crate) contact_b: Vec3,
 }
 
-fn discover_portal(
-    a: &dyn SupportMap,
-    b: &dyn SupportMap,
-) -> Option<(
-    Vec3,
-    MinkowskiSupportData,
-    MinkowskiSupportData,
-    MinkowskiSupportData,
-)> {
+fn discover_portal(a: &dyn SupportMap, b: &dyn SupportMap) -> Option<(Vec3, MinkowskiSupportData, MinkowskiSupportData, MinkowskiSupportData)> {
     let mut v_0: Vec3 = b.interior_point() - a.interior_point();
     if v_0.length_squared() < 1e-12 {
         v_0 = Vec3::new(0.0, 0.00001, 0.0);
@@ -88,15 +73,7 @@ fn discover_portal(
     None
 }
 
-fn refine_portal(
-    a: &dyn SupportMap,
-    b: &dyn SupportMap,
-) -> Option<(
-    Vec3,
-    MinkowskiSupportData,
-    MinkowskiSupportData,
-    MinkowskiSupportData,
-)> {
+fn refine_portal(a: &dyn SupportMap, b: &dyn SupportMap) -> Option<(Vec3, MinkowskiSupportData, MinkowskiSupportData, MinkowskiSupportData)> {
     let (v_0, mut v_1, mut v_2, mut v_3) = discover_portal(a, b)?;
     let mut hit = false;
     let mut iter = 0;
@@ -145,14 +122,7 @@ fn refine_portal(
     }
 }
 
-fn find_penetration(
-    a: &dyn SupportMap,
-    b: &dyn SupportMap,
-    v_0: Vec3,
-    v_1: &mut MinkowskiSupportData,
-    v_2: &mut MinkowskiSupportData,
-    v_3: &mut MinkowskiSupportData,
-) -> Option<PenetrationInfo> {
+fn find_penetration(a: &dyn SupportMap, b: &dyn SupportMap, v_0: Vec3, v_1: &mut MinkowskiSupportData, v_2: &mut MinkowskiSupportData, v_3: &mut MinkowskiSupportData) -> Option<PenetrationInfo> {
     let mut converged = false;
 
     for _ in 0..PENETRATION_ITERATIONS {
@@ -188,22 +158,14 @@ fn find_penetration(
     let (contact_a, contact_b) = reconstruct_contact_points(v_1, v_2, v_3);
     let depth = (contact_b - contact_a).dot(normal);
 
-    Some(PenetrationInfo {
-        normal,
-        depth,
-        contact_a,
-        contact_b,
-    })
+    Some(PenetrationInfo { normal, depth, contact_a, contact_b })
 }
 
 pub(crate) fn mpr(a: &dyn SupportMap, b: &dyn SupportMap) -> Option<PenetrationInfo> {
     let center_delta = b.interior_point() - a.interior_point();
     if center_delta.length_squared() > 1.0e-12 {
         let first = minkowski_support(a, b, -center_delta);
-        if center_delta.cross(first.point).length_squared()
-            <= center_delta.length_squared() * first.point.length_squared() * 1.0e-12
-            && first.point.dot(center_delta) < 0.0
-        {
+        if center_delta.cross(first.point).length_squared() <= center_delta.length_squared() * first.point.length_squared() * 1.0e-12 && first.point.dot(center_delta) < 0.0 {
             let depth = first.point.length();
             if depth > 0.0 {
                 return Some(PenetrationInfo {

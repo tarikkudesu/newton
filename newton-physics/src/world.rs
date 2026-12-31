@@ -196,7 +196,7 @@ pub fn create_sphere_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, pos
     index
 }
 
-pub fn create_mesh_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, position: Vec3, rotation: Quat, vertices: Vec<Vec3>, mass: f32) -> usize {
+pub fn create_mesh_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, position: Vec3, rotation: Quat, vertices: Arc<Vec<Vec3>>, mass: f32) -> usize {
     assert!(position.is_finite() && rotation.is_finite() && rotation.length_squared() > 0.0);
     assert!(mass.is_finite() && mass > 0.0);
     assert!(vertices.len() >= 4 && vertices.iter().all(|v| v.is_finite()), "mesh needs finite, non-coplanar vertices");
@@ -219,7 +219,7 @@ pub fn create_mesh_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, posit
     ));
     let mesh = MeshRigidBody3D {
         local_center_of_mass: (min + max) * 0.5,
-        vertices: Arc::from(vertices),
+        vertices,
         local_interior: interior,
         local_min: min,
         local_max: max,

@@ -9,9 +9,7 @@ pub(crate) trait SupportMap {
 impl SupportMap for RigidBody3D {
     fn interior_point(&self) -> Vec3 {
         match &self.shape {
-            RigidBodyShape3D::Mesh(mesh) => {
-                self.transform.position + self.transform.rotation * mesh.local_interior
-            }
+            RigidBodyShape3D::Mesh(mesh) => self.transform.position + self.transform.rotation * mesh.local_interior,
             _ => self.transform.position,
         }
     }
@@ -20,12 +18,7 @@ impl SupportMap for RigidBody3D {
         let local = self.transform.rotation.inverse() * direction;
         let vertex = match &self.shape {
             RigidBodyShape3D::Mesh(mesh) => {
-                let best = mesh
-                    .vertices
-                    .iter()
-                    .map(|v| v.dot(local))
-                    .max_by(f32::total_cmp)
-                    .expect("validated mesh has vertices");
+                let best = mesh.vertices.iter().map(|v| v.dot(local)).max_by(f32::total_cmp).expect("validated mesh has vertices");
                 let mut sum = Vec3::ZERO;
                 let mut count = 0;
                 for &vertex in mesh.vertices.iter() {
@@ -47,15 +40,9 @@ impl SupportMap for RigidBody3D {
                         0.0
                     }
                 };
-                Vec3::new(
-                    choose(local.x, h.x),
-                    choose(local.y, h.y),
-                    choose(local.z, h.z),
-                )
+                Vec3::new(choose(local.x, h.x), choose(local.y, h.y), choose(local.z, h.z))
             }
-            RigidBodyShape3D::Sphere(s) => {
-                return self.transform.position + direction.normalize_or_zero() * s.radius
-            }
+            RigidBodyShape3D::Sphere(s) => return self.transform.position + direction.normalize_or_zero() * s.radius,
             RigidBodyShape3D::Plane(_) => unreachable!("planes have no finite support point"),
         };
         self.transform.position + self.transform.rotation * vertex
@@ -69,11 +56,7 @@ pub(crate) struct MinkowskiSupportData {
     pub(crate) point_b: Vec3,
 }
 
-pub(crate) fn minkowski_support(
-    a: &dyn SupportMap,
-    b: &dyn SupportMap,
-    direction: Vec3,
-) -> MinkowskiSupportData {
+pub(crate) fn minkowski_support(a: &dyn SupportMap, b: &dyn SupportMap, direction: Vec3) -> MinkowskiSupportData {
     let point_a: Vec3 = a.support(-direction);
     let point_b: Vec3 = b.support(direction);
     MinkowskiSupportData {
@@ -88,11 +71,7 @@ pub(crate) fn origin_ray_lies_outside_face(v_0: Vec3, v_1: Vec3, v_2: Vec3) -> b
     d < 0.0
 }
 
-pub(crate) fn normal_toward_origin(
-    v_0: Vec3,
-    v_1: &mut MinkowskiSupportData,
-    v_2: &mut MinkowskiSupportData,
-) -> Vec3 {
+pub(crate) fn normal_toward_origin(v_0: Vec3, v_1: &mut MinkowskiSupportData, v_2: &mut MinkowskiSupportData) -> Vec3 {
     let normal: Vec3 = (v_1.point - v_0).cross(v_2.point - v_0);
     if normal.dot(v_0) > 0.0 {
         std::mem::swap(v_1, v_2);
@@ -102,13 +81,7 @@ pub(crate) fn normal_toward_origin(
     }
 }
 
-pub(crate) fn replace_portal_vertex(
-    v_0: Vec3,
-    v_1: &mut MinkowskiSupportData,
-    v_2: &mut MinkowskiSupportData,
-    v_3: &mut MinkowskiSupportData,
-    v_4: MinkowskiSupportData,
-) {
+pub(crate) fn replace_portal_vertex(v_0: Vec3, v_1: &mut MinkowskiSupportData, v_2: &mut MinkowskiSupportData, v_3: &mut MinkowskiSupportData, v_4: MinkowskiSupportData) {
     let d_1 = v_4.point.cross(v_1.point).dot(v_0);
     let d_2 = v_4.point.cross(v_2.point).dot(v_0);
     let d_3 = v_4.point.cross(v_3.point).dot(v_0);
@@ -141,10 +114,7 @@ fn closest_weights_on_triangle(a: Vec3, b: Vec3, c: Vec3) -> (f32, f32, f32) {
     let ap = -a;
 
     // A nearly collapsed portal still has a useful closest edge or vertex.
-    let scale = ab
-        .length_squared()
-        .max(ac.length_squared())
-        .max((c - b).length_squared());
+    let scale = ab.length_squared().max(ac.length_squared()).max((c - b).length_squared());
     if ab.cross(ac).length_squared() <= scale * scale * 1.0e-12 {
         let mut best = (1.0, 0.0, 0.0);
         let mut best_distance = a.length_squared();
@@ -220,11 +190,7 @@ fn closest_weights_on_triangle(a: Vec3, b: Vec3, c: Vec3) -> (f32, f32, f32) {
     (1.0 - v - w, v, w)
 }
 
-pub(crate) fn reconstruct_contact_points(
-    v_1: &MinkowskiSupportData,
-    v_2: &MinkowskiSupportData,
-    v_3: &MinkowskiSupportData,
-) -> (Vec3, Vec3) {
+pub(crate) fn reconstruct_contact_points(v_1: &MinkowskiSupportData, v_2: &MinkowskiSupportData, v_3: &MinkowskiSupportData) -> (Vec3, Vec3) {
     let (w1, w2, w3) = closest_weights_on_triangle(v_1.point, v_2.point, v_3.point);
     let contact_a = v_1.point_a * w1 + v_2.point_a * w2 + v_3.point_a * w3;
     let contact_b = v_1.point_b * w1 + v_2.point_b * w2 + v_3.point_b * w3;
