@@ -77,7 +77,6 @@ fn main() {
     let (_sdl, _video, mut app, mut event) = init();
 
     app.render_start();
-    app.set_wireframe(false);
     app.set_clear_color((0.1, 0.1, 0.15, 1.0));
 
     let plane_id = create_plane_rigid_body_3d(&mut world, Vec3::Y, 0.0);
@@ -160,13 +159,37 @@ fn main() {
     let mut projectile_timer = 0.0;
 
     let up = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0));
-
+    let mut wireframe_lock = false;
+    let mut is_wireframe = false;
     app.render_end();
-
+    let mut fps = 0.0f64;
+    let mut fps_counter = 0;
     loop {
+        let frame_time = get_frame_time(&mut world);
+        if fps_counter >= 15 {
+            fps /= 15.0;
+            app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
+            fps = 0.0;
+            fps_counter = 0;
+        }
+
+        if (1.0f64 / frame_time as f64).is_finite() {
+            fps += 1.0f64 / frame_time as f64;
+            fps_counter += 1;
+        }
+        let keys = event.keyboard_state();
+        if keys.is_scancode_pressed(Scancode::P) {
+            if !wireframe_lock {
+                is_wireframe = !is_wireframe;
+                app.set_wireframe(is_wireframe);
+                wireframe_lock = true;
+            }
+        } else {
+            wireframe_lock = false;
+        }
+
         app.render_start();
 
-        let frame_time = get_frame_time(&mut world);
         projectile_timer += frame_time;
 
         if projectile_timer >= projectile_interval && projectile_ids.len() < projectile_total {
@@ -212,7 +235,6 @@ fn main() {
 
         world_loop(&mut world, 1.0 / 120.0);
 
-        let keys = event.keyboard_state();
         let relative_mouse = event.relative_mouse_state();
         let speed = f32x32::splat(frame_time * 30.0);
         app.cam.rotate(

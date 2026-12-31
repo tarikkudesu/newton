@@ -2,7 +2,12 @@
 
 use std::simd::f32x32;
 
-use newton_physics::{apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d, create_sphere_rigid_body_3d, destroy_world, get_frame_time, init_world, rigid_body_3d_position, rigid_body_3d_rotation, set_world_gravity, set_world_time, start_world, world_loop, RigidBody3D, RigidBodyType3D::Dynamic};
+use newton_physics::{
+    apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_plane_rigid_body_3d,
+    create_sphere_rigid_body_3d, destroy_world, get_frame_time, init_world, rigid_body_3d_position,
+    rigid_body_3d_rotation, set_world_gravity, set_world_time, start_world, world_loop,
+    RigidBody3D, RigidBodyType3D::Dynamic,
+};
 
 use newton_renderer::{
     init,
@@ -16,7 +21,13 @@ fn simd_vec3(x: f32, y: f32, z: f32) -> Vec3f32x32 {
     Vec3f32x32::new(f32x32::splat(x), f32x32::splat(y), f32x32::splat(z))
 }
 
-fn set_mesh_transform(models: &mut Models, mesh: u8, position: [f32; 3], rotation: [f32; 3], scale: [f32; 3]) {
+fn set_mesh_transform(
+    models: &mut Models,
+    mesh: u8,
+    position: [f32; 3],
+    rotation: [f32; 3],
+    scale: [f32; 3],
+) {
     let lane = mesh as usize;
 
     models.positions.x_mut()[lane] = position[0];
@@ -55,7 +66,13 @@ fn set_body_mesh_transform(models: &mut Models, mesh: u8, body: &RigidBody3D, sc
         ((-r12).atan2(r11), 0.0)
     };
 
-    set_mesh_transform(models, mesh, [position.x, position.y, position.z], [x, y, z], scale);
+    set_mesh_transform(
+        models,
+        mesh,
+        [position.x, position.y, position.z],
+        [x, y, z],
+        scale,
+    );
 }
 
 fn main() {
@@ -81,10 +98,32 @@ fn main() {
     let spacing = wood_size.x + 1.0;
     let pig_radius = 2.3;
 
-    let wood_layout = [(-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (-1, 1), (0, 1), (1, 1), (-1, 2), (1, 2)];
+    let wood_layout = [
+        (-2, 0),
+        (-1, 0),
+        (0, 0),
+        (1, 0),
+        (2, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+        (-1, 2),
+        (1, 2),
+    ];
 
     for (column, row) in wood_layout {
-        let wood_id = create_box_rigid_body_3d(&mut world, Dynamic, Vec3::new(column as f32 * spacing, row as f32 * wood_size.y + wood_size.y * 0.5, 0.0), Quat::IDENTITY, wood_size, 29.0);
+        let wood_id = create_box_rigid_body_3d(
+            &mut world,
+            Dynamic,
+            Vec3::new(
+                column as f32 * spacing,
+                row as f32 * wood_size.y + wood_size.y * 0.5,
+                0.0,
+            ),
+            Quat::IDENTITY,
+            wood_size,
+            29.0,
+        );
 
         wood_ids.push(wood_id);
         wood_sizes.push(wood_size);
@@ -93,7 +132,17 @@ fn main() {
     let pig_layout = [(-2, 1), (2, 1), (0, 2), (-1, 3), (1, 3)];
 
     for (column, height) in pig_layout {
-        let pig_id = create_sphere_rigid_body_3d(&mut world, Dynamic, Vec3::new(column as f32 * spacing, height as f32 * wood_size.y + pig_radius, 0.0), pig_radius, 13.5);
+        let pig_id = create_sphere_rigid_body_3d(
+            &mut world,
+            Dynamic,
+            Vec3::new(
+                column as f32 * spacing,
+                height as f32 * wood_size.y + pig_radius,
+                0.0,
+            ),
+            pig_radius,
+            13.5,
+        );
 
         pig_ids.push(pig_id);
     }
@@ -131,7 +180,13 @@ fn main() {
     trebuchet.load_one_model(&app, "./models/trebuchet.glb");
     let trebuchet_height = 7.2;
     let trebuchet_scale = (trebuchet_height * 0.5) / 0.31756267;
-    set_mesh_transform(&mut trebuchet, 0, [bird_origin.x + 5.0, trebuchet_height * 0.5, bird_origin.z], [0.0, std::f32::consts::FRAC_PI_2, 0.0], [trebuchet_scale; 3]);
+    set_mesh_transform(
+        &mut trebuchet,
+        0,
+        [bird_origin.x + 5.0, trebuchet_height * 0.5, bird_origin.z],
+        [0.0, std::f32::consts::FRAC_PI_2, 0.0],
+        [trebuchet_scale; 3],
+    );
 
     let bird_radius = 0.9;
     let bird_mass = 40.0;
@@ -141,14 +196,39 @@ fn main() {
     let mut last_settings = None;
     let projectile_limit = 100;
 
-    app.render_end();
-
     start_world(&mut world);
 
+    let mut wireframe_lock = false;
+    let mut is_wireframe = false;
+    app.render_end();
+    let mut fps = 0.0f64;
+    let mut fps_counter = 0;
     loop {
+        let frame_time = get_frame_time(&mut world);
+        if fps_counter >= 15 {
+            fps /= 15.0;
+            app.window
+                .set_title(&format!("ft_newton: fps({})", fps as i32));
+            fps = 0.0;
+            fps_counter = 0;
+        }
+
+        if (1.0f64 / frame_time as f64).is_finite() {
+            fps += 1.0f64 / frame_time as f64;
+            fps_counter += 1;
+        }
+        let keys = event.keyboard_state();
+        if keys.is_scancode_pressed(Scancode::M) {
+            if !wireframe_lock {
+                is_wireframe = !is_wireframe;
+                app.set_wireframe(is_wireframe);
+                wireframe_lock = true;
+            }
+        } else {
+            wireframe_lock = false;
+        }
         app.render_start();
 
-        let frame_time = get_frame_time(&mut world);
 
         let keys = event.keyboard_state();
         let camera_speed = 20.0 * frame_time;
@@ -187,20 +267,36 @@ fn main() {
 
         for event in event.poll_iter() {
             match event {
-                Event::Quit { .. } | Event::KeyDown { keycode: Some(Keycode::Escape), .. } => {
+                Event::Quit { .. }
+                | Event::KeyDown {
+                    keycode: Some(Keycode::Escape),
+                    ..
+                } => {
                     destroy_world(&mut world);
                     return;
                 }
 
-                Event::KeyDown { keycode: Some(Keycode::P), repeat: false, .. } => {
+                Event::KeyDown {
+                    keycode: Some(Keycode::P),
+                    repeat: false,
+                    ..
+                } => {
                     paused = !paused;
                 }
-                Event::KeyDown { keycode: Some(Keycode::R), repeat: false, .. } => {
+                Event::KeyDown {
+                    keycode: Some(Keycode::R),
+                    repeat: false,
+                    ..
+                } => {
                     (time_scale, gravity, bird_speed, launch_angle) = defaults;
                     paused = false;
                 }
 
-                Event::KeyDown { keycode: Some(Keycode::Space), repeat: false, .. } => {
+                Event::KeyDown {
+                    keycode: Some(Keycode::Space),
+                    repeat: false,
+                    ..
+                } => {
                     shoot = true;
                 }
 
@@ -218,14 +314,26 @@ fn main() {
                 "{status} | Q/E Time {time_scale:.2}x | F/G Gravity {gravity:.2} m/s² | \
                  ←/→ Speed {bird_speed:.1} m/s | ↓/↑ Angle {angle:.1}° | P Pause | R Reset | Space Fire"
             );
-            app.window.set_title(&title).expect("failed to update window title");
+            app.window
+                .set_title(&title)
+                .expect("failed to update window title");
             last_settings = Some(settings);
         }
 
         if shoot && bird_ids.len() < projectile_limit {
-            let id = create_sphere_rigid_body_3d(&mut world, Dynamic, bird_origin, bird_radius, bird_mass);
+            let id = create_sphere_rigid_body_3d(
+                &mut world,
+                Dynamic,
+                bird_origin,
+                bird_radius,
+                bird_mass,
+            );
 
-            let velocity = Vec3::new(bird_speed * launch_angle.cos(), bird_speed * launch_angle.sin(), 0.0);
+            let velocity = Vec3::new(
+                bird_speed * launch_angle.cos(),
+                bird_speed * launch_angle.sin(),
+                0.0,
+            );
 
             apply_impulse_to_rigid_body_3d(&mut world, id, velocity * bird_mass);
 
@@ -291,7 +399,12 @@ fn main() {
             birds[i].draw_all(&mut app);
         }
 
-        set_body_mesh_transform(&mut plane, 0, world.get_rigid_body_3d_mut(plane_id).unwrap(), [500.0; 3]);
+        set_body_mesh_transform(
+            &mut plane,
+            0,
+            world.get_rigid_body_3d_mut(plane_id).unwrap(),
+            [500.0; 3],
+        );
         trebuchet.draw(&mut app, 0);
         plane.draw(&mut app, 0);
 

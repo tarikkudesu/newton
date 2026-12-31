@@ -72,7 +72,6 @@ fn main() {
     let mut world = init_world();
     let (sdl, video, mut app, mut events) = init();
     app.render_start();
-    app.set_wireframe(false);
     app.set_clear_color((0.1, 0.2, 0.6, 1.0));
     start_world(&mut world);
     set_world_gravity(&mut world, Vec3::new(0.0, -9.81, 0.0));
@@ -154,16 +153,42 @@ fn main() {
     let mut projectile_timer = 0.0_f32;
     let up = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0));
     let mut projectile_num = 0;
-    let projectile_max = 100;
+    let projectile_max = 10;
+    let mut wireframe_lock = false;
+    let mut is_wireframe = false;
     app.cam.position = Vec3f32x32::new(
         f32x32::splat(0.0),
         f32x32::splat(30.0),
         f32x32::splat(-100.0),
     );
     app.render_end();
+    let mut fps = 0.0f64;
+    let mut fps_counter = 0;
     loop {
-        app.render_start();
         let frame_time = get_frame_time(&mut world);
+        if fps_counter >= 15 {
+            fps /= 15.0;
+            app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
+            fps = 0.0;
+            fps_counter = 0;
+        }
+
+        if (1.0f64 / frame_time as f64).is_finite() {
+            fps += 1.0f64 / frame_time as f64;
+            fps_counter += 1;
+        }
+        let keys = events.keyboard_state();
+        if keys.is_scancode_pressed(Scancode::P) {
+            if !wireframe_lock {
+                is_wireframe = !is_wireframe;
+                app.set_wireframe(is_wireframe);
+                wireframe_lock = true;
+            }
+        }else{
+                wireframe_lock = false;
+        }
+         
+        app.render_start();
 
         projectile_timer += frame_time;
         if projectile_num < projectile_max && projectile_timer >= projectile_interval {
@@ -210,7 +235,6 @@ fn main() {
         }
 
         world_loop(&mut world, frame_time * 2.0);
-        let keys = events.keyboard_state();
         let relative_mouse = events.relative_mouse_state();
         let speed = f32x32::splat(frame_time * 300.0);
 
