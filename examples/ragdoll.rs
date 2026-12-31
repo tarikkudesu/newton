@@ -276,7 +276,7 @@ fn main() {
             }
             boxes[i].draw_all(&mut app);
         }
-        set_body_mesh_transform(&mut plane, 0, world.get_rigid_body_3d_mut(plane_id).unwrap(), [100.0; 3]);
+        set_body_mesh_transform(&mut plane, 0, world.get_rigid_body_3d_mut(plane_id).unwrap(), [1000.0; 3]);
 
         plane.draw(&mut app, 0);
 

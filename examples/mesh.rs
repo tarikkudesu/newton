@@ -211,11 +211,11 @@ fn main() {
         world_loop(&mut world, frame_time * 2.0);
         let keys = events.keyboard_state();
         let relative_mouse = events.relative_mouse_state();
-        let speed = f32x32::splat((1.0 / 120.0) * 100.0);
+        let speed = f32x32::splat(frame_time * 300.0);
 
         app.cam.rotate(
-            f32x32::splat(-relative_mouse.y() * (1.0 / 120.0) * 30.0),
-            f32x32::splat(relative_mouse.x() * (1.0 / 120.0) * 30.0),
+            f32x32::splat(-relative_mouse.y() * frame_time * 50.0),
+            f32x32::splat(relative_mouse.x() * frame_time * 50.0),
         );
         if keys.is_scancode_pressed(Scancode::E) {
             app.cam.move_cam(up * speed);
