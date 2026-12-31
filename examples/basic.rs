@@ -77,6 +77,7 @@ fn main() {
     let (_sdl, _video, mut app, mut event) = init();
 
     app.render_start();
+    app.set_wireframe(false);
     app.set_clear_color((0.1, 0.1, 0.15, 1.0));
 
     let plane_id = create_plane_rigid_body_3d(&mut world, Vec3::Y, 0.0);

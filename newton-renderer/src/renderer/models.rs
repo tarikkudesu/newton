@@ -165,6 +165,7 @@ pub struct Modelx32 {
     vertex_buf: [Option<wgpu::Buffer>; 32],
     index_buf: [Option<Buffer>; 32],
     bind_group: [Option<BindGroup>; 32],
+    bind_group_wireframe: [Option<BindGroup>; 32],
 }
 
 impl Modelx32 {
@@ -209,6 +210,10 @@ impl Modelx32 {
         let uniform_buf: [Option<Buffer>; 32] = uniform_buf
             .try_into()
             .expect("textures must be with 32 elements size");
+        let bind_group_wireframe: Vec<Option<BindGroup>> = (0..32).map(|_| None).collect();
+        let bind_group_wireframe: [Option<BindGroup>; 32] = bind_group_wireframe
+            .try_into()
+            .expect("textures must be with 32 elements size");
 
         Modelx32 {
             positions: Vec3f32x32::new_one(f32x32::splat(0.0)),
@@ -225,6 +230,7 @@ impl Modelx32 {
             tex_coords,
             vertex_buf: vec_buf,
             bind_group,
+            bind_group_wireframe,
             index_buf,
             tex_buf,
             uniform_buf,
@@ -380,6 +386,48 @@ impl Modelx32 {
                 ],
             }),
         );
+        self.bind_group_wireframe[dst] = Some(
+            app.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Cloned bind group"),
+                layout: &app.wireframe_pipline.get_bind_group_layout(0),
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.vertex_buf[dst].as_ref().unwrap(),
+                            offset: 0,
+                            size: None,
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.tex_buf[dst].as_ref().unwrap(),
+                            offset: 0,
+                            size: None,
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: self.uniform_buf[dst].as_ref().unwrap(),
+                            offset: 0,
+                            size: None,
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(
+                            &self.texture[dst]
+                                .texture_buf
+                                .as_ref()
+                                .unwrap()
+                                .create_view(&wgpu::TextureViewDescriptor::default()),
+                        ),
+                    },
+                ],
+            }),
+        );
 
         self.filled_models[dst] = true;
     }
@@ -471,9 +519,13 @@ impl Modelx32 {
             .expect("expected render pass")
             .set_bind_group(
                 0,
-                self.bind_group[index as usize]
-                    .as_ref()
-                    .expect("expected the bind group"),
+                if app.is_wire_pipline_set {
+                    self.bind_group_wireframe[index as usize].clone()
+                } else {
+                    self.bind_group[index as usize].clone()
+                }
+                .as_ref()
+                .expect("expected the bind group"),
                 &[],
             );
         app.render_pass
@@ -519,9 +571,13 @@ impl Modelx32 {
                 .expect("expected render pass")
                 .set_bind_group(
                     0,
-                    self.bind_group[index as usize]
-                        .as_ref()
-                        .expect("expected the bind group"),
+                    (if app.is_wire_pipline_set {
+                        self.bind_group_wireframe[index as usize].clone()
+                    } else {
+                        self.bind_group[index as usize].clone()
+                    })
+                    .as_ref()
+                    .expect("expected the bind group"),
                     &[],
                 );
             app.render_pass
@@ -867,7 +923,54 @@ impl Modelx32 {
                     ],
                 }),
             );
-
+            self.bind_group_wireframe[index as usize] = Some(
+                app.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some(&format!("bing group for : {}", path)),
+                    layout: &app.wireframe_pipline.get_bind_group_layout(0),
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: self.vertex_buf[index as usize]
+                                    .as_ref()
+                                    .expect("the vertex buffer must be allocated"),
+                                offset: 0,
+                                size: None,
+                            }),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: self.tex_buf[index as usize]
+                                    .as_ref()
+                                    .expect("the vertex buffer must be allocated"),
+                                offset: 0,
+                                size: None,
+                            }),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: wgpu::BindingResource::TextureView(
+                                &self.texture[index as usize]
+                                    .texture_buf
+                                    .as_ref()
+                                    .expect("msg")
+                                    .create_view(&wgpu::TextureViewDescriptor::default()),
+                            ),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: self.uniform_buf[index as usize]
+                                    .as_ref()
+                                    .expect("expected uniform buffer"),
+                                size: None,
+                                offset: 0,
+                            }),
+                        },
+                    ],
+                }),
+            );
             self.index_buf[index as usize] = Some(app.device.create_buffer_init(
                 &wgpu::util::BufferInitDescriptor {
                     label: Some("SIMD Index Buffer"),

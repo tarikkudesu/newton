@@ -72,6 +72,7 @@ fn main() {
     let mut world = init_world();
     let (sdl, video, mut app, mut events) = init();
     app.render_start();
+    app.set_wireframe(false);
     app.set_clear_color((0.1, 0.2, 0.6, 1.0));
     start_world(&mut world);
     set_world_gravity(&mut world, Vec3::new(0.0, -9.81, 0.0));
