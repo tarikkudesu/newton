@@ -66,11 +66,6 @@ pub(crate) fn minkowski_support(a: &dyn SupportMap, b: &dyn SupportMap, directio
     }
 }
 
-pub(crate) fn origin_ray_lies_outside_face(v_0: Vec3, v_1: Vec3, v_2: Vec3) -> bool {
-    let d = v_1.cross(v_2).dot(v_0);
-    d < 0.0
-}
-
 pub(crate) fn normal_toward_origin(v_0: Vec3, v_1: &mut MinkowskiSupportData, v_2: &mut MinkowskiSupportData) -> Vec3 {
     let normal: Vec3 = (v_1.point - v_0).cross(v_2.point - v_0);
     if normal.dot(v_0) > 0.0 {

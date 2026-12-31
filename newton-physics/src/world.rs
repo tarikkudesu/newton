@@ -199,7 +199,7 @@ pub fn create_sphere_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, pos
 pub fn create_mesh_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, position: Vec3, rotation: Quat, vertices: Arc<Vec<Vec3>>, mass: f32) -> usize {
     assert!(position.is_finite() && rotation.is_finite() && rotation.length_squared() > 0.0);
     assert!(mass.is_finite() && mass > 0.0);
-    assert!(vertices.len() >= 4 && vertices.iter().all(|v| v.is_finite()), "mesh needs finite, non-coplanar vertices");
+    assert!(vertices.len() >= 4 && vertices.par_iter().all(|v| v.is_finite()), "mesh needs finite, non-coplanar vertices");
     let min = vertices.par_iter().copied().reduce(|| Vec3::splat(f32::INFINITY), |a, b| a.min(b));
     let max = vertices.par_iter().copied().reduce(|| Vec3::splat(f32::NEG_INFINITY), |a, b| a.max(b));
     let interior = vertices.par_iter().copied().sum::<Vec3>() / vertices.len() as f32;
@@ -207,9 +207,9 @@ pub fn create_mesh_rigid_body_3d(world: &mut World, kind: RigidBodyType3D, posit
     assert!(scale.is_finite() && scale > 0.0 && interior.is_finite());
     let p0 = vertices[0];
     let epsilon = scale * 1.0e-6;
-    let edge = vertices.iter().map(|&v| v - p0).find(|v| v.length() > epsilon).expect("mesh vertices must span a volume");
-    let face = vertices.iter().map(|&v| v - p0).find(|v| edge.cross(*v).length() > epsilon * scale).expect("mesh vertices must span a volume");
-    assert!(vertices.iter().any(|&v| (v - p0).dot(edge.cross(face)).abs() > epsilon * scale * scale), "mesh vertices must span a volume");
+    let edge = vertices.par_iter().map(|&v| v - p0).find_any(|v| v.length() > epsilon).expect("mesh vertices must span a volume");
+    let face = vertices.par_iter().map(|&v| v - p0).find_any(|v| edge.cross(*v).length() > epsilon * scale).expect("mesh vertices must span a volume");
+    assert!(vertices.par_iter().any(|&v| (v - p0).dot(edge.cross(face)).abs() > epsilon * scale * scale), "mesh vertices must span a volume");
     let dimensions = max - min;
     let squared = dimensions * dimensions;
     let inverse_inertia = Mat3::from_diagonal(Vec3::new(
@@ -367,8 +367,7 @@ fn world_fixed_update(world: &mut World, dt: f32) {
                 if alignment == 0.0 { continue; }
                 let index = if alignment > 0.0 { c.first_rigid_body_index } else { c.second_rigid_body_index };
                 let body = &mut world.world_objects[index];
-                if body.inverse_mass > 0.0 && body.velocity.length_squared() < 1.0e-6
-                    && body.angular_velocity.length_squared() < 1.0e-6 {
+                if body.inverse_mass > 0.0 && body.velocity.length_squared() < 1.0e-6 && body.angular_velocity.length_squared() < 1.0e-6 {
                     body.velocity = Vec3::ZERO;
                     body.angular_velocity = Vec3::ZERO;
                 }

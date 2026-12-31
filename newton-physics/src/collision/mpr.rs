@@ -1,5 +1,5 @@
 use super::helpers::{
-    minkowski_support, normal_toward_origin, origin_ray_lies_outside_face, outward_portal_normal, reconstruct_contact_points, replace_portal_vertex, MinkowskiSupportData, SupportMap,
+    minkowski_support, normal_toward_origin, outward_portal_normal, reconstruct_contact_points, replace_portal_vertex, MinkowskiSupportData, SupportMap,
 };
 use simplemath::Vec3;
 
@@ -57,7 +57,7 @@ fn discover_portal(a: &dyn SupportMap, b: &dyn SupportMap) -> Option<(Vec3, Mink
             return None;
         }
 
-        if origin_ray_lies_outside_face(v_0, v_1.point, v_3.point) {
+        if v_1.point.cross(v_3.point).dot(v_0) < 0.0 {
             v_2 = v_3;
         } else if v_3.point.cross(v_2.point).dot(v_0) < 0.0 {
             v_1 = v_3;
@@ -161,23 +161,28 @@ fn find_penetration(a: &dyn SupportMap, b: &dyn SupportMap, v_0: Vec3, v_1: &mut
     Some(PenetrationInfo { normal, depth, contact_a, contact_b })
 }
 
-pub(crate) fn mpr(a: &dyn SupportMap, b: &dyn SupportMap) -> Option<PenetrationInfo> {
+pub(crate) fn mpr(a: &impl SupportMap, b: &impl SupportMap) -> Option<PenetrationInfo> {
     let center_delta = b.interior_point() - a.interior_point();
-    if center_delta.length_squared() > 1.0e-12 {
+    let distance_squared = center_delta.length_squared();
+
+    if distance_squared > 1.0e-12 {
         let first = minkowski_support(a, b, -center_delta);
-        if center_delta.cross(first.point).length_squared() <= center_delta.length_squared() * first.point.length_squared() * 1.0e-12 && first.point.dot(center_delta) < 0.0 {
-            let depth = first.point.length();
-            if depth > 0.0 {
-                return Some(PenetrationInfo {
-                    normal: first.point / depth,
-                    depth,
-                    contact_a: first.point_a,
-                    contact_b: first.point_b,
-                });
-            }
+        let off_line = center_delta.cross(first.point).length_squared();
+        let allowed = distance_squared * first.point.length_squared() * 1.0e-12;
+        let on_line = off_line <= allowed;
+        let opposite = first.point.dot(center_delta) < 0.0;
+        let depth = first.point.length();
+
+        if on_line && opposite && depth > 0.0 {
+            return Some(PenetrationInfo {
+                normal: first.point / depth,
+                depth,
+                contact_a: first.point_a,
+                contact_b: first.point_b,
+            });
         }
     }
+
     let (v_0, mut v_1, mut v_2, mut v_3) = refine_portal(a, b)?;
-    let penetration = find_penetration(a, b, v_0, &mut v_1, &mut v_2, &mut v_3)?;
-    Some(penetration)
+    find_penetration(a, b, v_0, &mut v_1, &mut v_2, &mut v_3)
 }
