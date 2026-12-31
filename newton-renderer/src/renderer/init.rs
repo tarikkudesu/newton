@@ -29,6 +29,8 @@ pub struct App<'a> {
     config: wgpu::SurfaceConfiguration,
     pub window: Window,
     pub pipline: wgpu::RenderPipeline,
+    pub wireframe_pipline: wgpu::RenderPipeline,
+    
     vs_module: Arc<wgpu::ShaderModule>,
     fs_module: Arc<wgpu::ShaderModule>,
     pub default_vs_shader: String,
@@ -40,6 +42,8 @@ pub struct App<'a> {
 
     pub cam: Camera,
     cam_bind_group: BindGroup,
+    wireframe_cam_bind_group: BindGroup,
+    
     cam_buffer: Buffer,
     sampler: wgpu::Sampler,
     depth_texture: wgpu::Texture,
@@ -49,6 +53,7 @@ pub struct App<'a> {
     delta_time: f32,
     last_frame_date: std::time::Instant,
     clear_color: (f32, f32, f32, f32),
+    pub is_wire_pipline_set: bool,
 }
 
 impl<'a> App<'a> {
@@ -80,7 +85,7 @@ impl<'a> App<'a> {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: None,
-                required_features: wgpu::Features::empty(),
+                required_features: wgpu::Features::POLYGON_MODE_LINE,
                 required_limits: wgpu::Limits::default(),
                 memory_hints: wgpu::MemoryHints::default(),
                 default_queue: wgpu::QueueDescriptor { label: None },
@@ -299,9 +304,79 @@ struct Out{
         });
         let depth_view = depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let cam_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+     let cam_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+              label: Some(&format!("bing group for : Camera")),
+              layout: &pipline.get_bind_group_layout(1),
+              entries: &[
+                  wgpu::BindGroupEntry {
+                      binding: 0,
+                      resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                          buffer: &cam_buffer,
+                          offset: 0,
+                          size: None,
+                      }),
+                  },
+                  wgpu::BindGroupEntry {
+                      binding: 1,
+                      resource: wgpu::BindingResource::Sampler(&sampler),
+                  },
+              ],
+          });
+        let copy_command_encoder = Some(device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor {
+                label: Some("copy Encoder"),
+            },
+        ));
+        
+        let render_pipline_descriptor = wgpu::RenderPipelineDescriptor {
+           label: Some("our hardcoded red triangle pipeline"),
+           layout: None,
+           vertex: wgpu::VertexState {
+               module: vs_module.as_ref(),
+               entry_point: Some("vs"),
+               compilation_options: wgpu::PipelineCompilationOptions::default(),
+               buffers: &[],
+           },
+           fragment: Some(wgpu::FragmentState {
+               module: fs_module.as_ref(),
+               entry_point: Some("fs"),
+               compilation_options: wgpu::PipelineCompilationOptions::default(),
+               targets: &[Some(wgpu::ColorTargetState {
+                   format: format,
+                   blend: None,
+                   write_mask: wgpu::ColorWrites::ALL,
+               })],
+           }),
+           cache: None,
+           depth_stencil: Some(wgpu::DepthStencilState {
+               format: wgpu::TextureFormat::Depth32Float,
+               depth_write_enabled: Some(true),
+               depth_compare: Some(wgpu::CompareFunction::Greater),
+               stencil: wgpu::StencilState::default(),
+               bias: wgpu::DepthBiasState::default(),
+           }),
+           primitive: wgpu::PrimitiveState {
+               topology: wgpu::PrimitiveTopology::LineList,
+               strip_index_format: None,
+               conservative: false,
+               cull_mode: None, //Some(wgpu::Face::Back),
+               unclipped_depth: false,
+               front_face: wgpu::FrontFace::Ccw,
+               polygon_mode: wgpu::PolygonMode::Line,
+           },
+           multisample: wgpu::MultisampleState {
+               count: 4,
+               mask: !0,
+               alpha_to_coverage_enabled: false,
+           },
+           multiview_mask: None,
+       };
+       
+       let wireframe_pipline = device.create_render_pipeline(&render_pipline_descriptor);
+       
+   let wireframe_cam_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(&format!("bing group for : Camera")),
-            layout: &pipline.get_bind_group_layout(1),
+            layout: & wireframe_pipline.get_bind_group_layout(1),
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -318,11 +393,6 @@ struct Out{
             ],
         });
 
-        let copy_command_encoder = Some(device.create_command_encoder(
-            &wgpu::CommandEncoderDescriptor {
-                label: Some("copy Encoder"),
-            },
-        ));
         Ok(Self {
             surface,
             device,
@@ -330,6 +400,7 @@ struct Out{
             config,
             window,
             pipline,
+            wireframe_pipline,
             default_vs_shader: vs_shader.into(),
             default_fs_shader: fs_shader.into(),
             fs_module: fs_module.clone(),
@@ -350,11 +421,16 @@ struct Out{
             delta_time: 0.0,
             last_frame_date: std::time::Instant::now(),
             clear_color: (0.0, 0.0, 0.0, 0.0),
+            is_wire_pipline_set: false,
+            wireframe_cam_bind_group,
         })
     }
 
     pub fn get_frame_time(&self) -> f32 {
         self.delta_time
+    }
+    pub fn set_wireframe(&mut self, value: bool){
+        self.is_wire_pipline_set = value;
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -490,6 +566,7 @@ struct Out{
                     })
                     .forget_lifetime(),
             );
+        if !self.is_wire_pipline_set{
         self.render_pass
             .as_mut()
             .expect("expected render pass")
@@ -497,7 +574,19 @@ struct Out{
         self.render_pass
             .as_mut()
             .expect("expected render pass")
-            .set_bind_group(1, &self.cam_bind_group, &[]);
+            .set_bind_group(1, &self.cam_bind_group, &[]);    
+        }else
+        {
+        self.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .set_pipeline(&self.wireframe_pipline);
+            self.render_pass
+            .as_mut()
+            .expect("expected render pass")
+            .set_bind_group(1, &self.wireframe_cam_bind_group, &[]);
+        }
+        
     }
 
     pub fn render_end(&mut self) {
