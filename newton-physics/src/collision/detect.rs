@@ -104,25 +104,31 @@ fn box_corners(body: &RigidBody3D) -> [Vec3; 8] {
 }
 
 fn box_plane(body: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
-    vertices_plane(box_corners(body).into_iter(), plane)
+    let RigidBodyShape3D::Plane(p) = &plane.shape else { return None; };
+    let corners = box_corners(body);
+    let (center, deepest) = deepest_vertices(&corners, p.normal, p.distance)?;
+    let point = center + p.normal * (p.distance - p.normal.dot(center));
+    Some((point, -p.normal, deepest))
 }
 
-fn vertices_plane(vertices: impl Iterator<Item = Vec3> + Clone, plane: &RigidBody3D) -> Option<Contact> {
-    let RigidBodyShape3D::Plane(p) = &plane.shape else { return None; };
-    let depth = |v: Vec3| p.distance - p.normal.dot(v);
-    let deepest = vertices.clone().map(depth).fold(0.0, f32::max);
+fn deepest_vertices(vertices: &[Vec3], normal: Vec3, distance: f32) -> Option<(Vec3, f32)> {
+    let mut deepest = 0.0_f32;
+    for &vertex in vertices {
+        let depth = distance - normal.dot(vertex);
+        deepest = deepest.max(depth);
+    }
     if deepest <= 0.0 { return None; }
 
     let mut sum = Vec3::ZERO;
     let mut count = 0;
-    for v in vertices {
-        if deepest - depth(v) <= 0.001 {
-            sum += v;
+    for &vertex in vertices {
+        let depth = distance - normal.dot(vertex);
+        if deepest - depth <= 0.001 {
+            sum += vertex;
             count += 1;
         }
     }
-    let center = sum / count as f32;
-    Some((center + p.normal * depth(center), -p.normal, deepest))
+    Some((sum / count as f32, deepest))
 }
 
 fn box_sphere(body: &RigidBody3D, sphere: &RigidBody3D) -> Option<Contact> {
@@ -215,13 +221,23 @@ fn project(corners: &[Vec3; 8], axis: Vec3) -> (f32, f32) {
 }
 
 fn mesh_plane(body: &RigidBody3D, plane: &RigidBody3D) -> Option<Contact> {
-    let mesh = match &body.shape {
-        RigidBodyShape3D::Mesh(m) => m,
-        _ => return None,
-    };
+    let (RigidBodyShape3D::Mesh(mesh), RigidBodyShape3D::Plane(p)) = (&body.shape, &plane.shape)
+    else { return None; };
 
-    let vertices = mesh.vertices.iter().map(|&v| body.transform.position + body.transform.rotation * v);
-    vertices_plane(vertices, plane)
+    let rotation = body.transform.rotation;
+    let position = body.transform.position;
+    let local_normal = rotation.inverse() * p.normal;
+    let local_distance = p.distance - p.normal.dot(position);
+
+    let min_x = (local_normal.x * mesh.local_min.x).min(local_normal.x * mesh.local_max.x);
+    let min_y = (local_normal.y * mesh.local_min.y).min(local_normal.y * mesh.local_max.y);
+    let min_z = (local_normal.z * mesh.local_min.z).min(local_normal.z * mesh.local_max.z);
+    if min_x + min_y + min_z >= local_distance { return None; }
+
+    let (local_center, deepest) = deepest_vertices(mesh.vertices(), local_normal, local_distance)?;
+    let center = position + rotation * local_center;
+    let point = center + p.normal * (p.distance - p.normal.dot(center));
+    Some((point, -p.normal, deepest))
 }
 
 fn mesh_convex(a: &RigidBody3D, b: &RigidBody3D) -> Option<Contact> {
