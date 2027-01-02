@@ -70,7 +70,7 @@ fn set_body_mesh_transform(models: &mut Models, mesh: u8, body: &RigidBody3D, sc
 
 fn main() {
     let mut world = init_world();
-    let (sdl, video, mut app, mut events) = init();
+    let (_sdl, _video, mut app, mut events) = init();
     app.render_start();
     app.set_clear_color((0.1, 0.2, 0.6, 1.0));
     start_world(&mut world);
@@ -168,7 +168,7 @@ fn main() {
         let frame_time = get_frame_time(&mut world);
         if fps_counter >= 15 {
             fps /= 15.0;
-            app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
+            let _ = app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
             fps = 0.0;
             fps_counter = 0;
         }
@@ -202,7 +202,7 @@ fn main() {
                 .expect("expected at least one model")
                 .clone_model(humanoid_last_index as u8 - 1, &mut app)
             {
-                InModel(index) => {}
+                InModel(_index) => {}
                 InNewModel(model) => {
                     humanoid.push(model);
                 }

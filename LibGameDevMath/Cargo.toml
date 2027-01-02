@@ -1,5 +1,5 @@
 [package]
-name = "SIMD_GameDeve_Math_Lib"
+name = "simd_gamedeve_math_lib"
 version = "0.1.0"
 edition = "2024"
 

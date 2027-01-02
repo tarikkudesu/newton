@@ -5,8 +5,7 @@ use std::{
 };
 
 use crate::{
-    Mat4f32x32, Vec3f32x32,
-    math::scalar::{quat, vec::Vec3},
+    math::scalar::{vec::Vec3},
 };
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Quat<T> {

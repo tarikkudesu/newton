@@ -168,7 +168,7 @@ fn main() {
         let frame_time = get_frame_time(&mut world);
         if fps_counter >= 15 {
             fps /= 15.0;
-            app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
+            let _= app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
             fps = 0.0;
             fps_counter = 0;
         }

@@ -1,10 +1,8 @@
 use std::simd::prelude::*;
 
-use SIMD_GameDeve_Math_Lib::{EAnglef32x32, Mat4f32x32, Vec3f32x32, math::scalar::vec::Vec3};
-use bytemuck::{Pod, Zeroable, cast_slice};
-use wgpu::{BindGroup, Buffer};
+use simd_gamedeve_math_lib::{EAnglef32x32, Mat4f32x32, Vec3f32x32};
+use bytemuck::{Pod, Zeroable};
 
-use crate::renderer::init::App;
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct Camera {

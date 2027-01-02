@@ -1,12 +1,11 @@
 use crate::renderer::{init::App, models::TextureFormat::Rgb};
-use SIMD_GameDeve_Math_Lib::{
-    math::scalar::{matrix::Mat4, vec::Vec3},
+use simd_gamedeve_math_lib::{
+    math::scalar::{ vec::Vec3},
     *,
 };
-use bytemuck::{Pod, Zeroable, cast_slice};
-use sdl3::mouse::SystemCursor::No;
+use bytemuck::{ cast_slice};
 use std::{ops::Index, simd::prelude::*, sync::Arc};
-use wgpu::{BindGroup, Buffer, Origin2d, Origin3d, RenderPipelineDescriptor, util::DeviceExt};
+use wgpu::{BindGroup, Buffer, util::DeviceExt};
 #[derive(Debug, Clone, Copy)]
 pub enum TextureFormat {
     Rgb,
@@ -33,7 +32,7 @@ impl Texture {
         }
     }
 
-    pub fn clone(&self, app: &mut App) -> Self {
+    pub fn clone(&self, _app: &mut App) -> Self {
         let texture_clone = Some(
             self.texture_buf
                 .as_ref()
@@ -104,27 +103,26 @@ impl Texture {
             },
         );
     }
-    pub fn render(&self, app: &mut App, pos: (f32, f32), rot: (f32, f32), scale: (f32, f32)) {}
 }
 pub fn get_index(step: usize, offset: usize, n: usize) -> Vec<usize> {
     (0..n).map(|i| i * step + offset).collect::<Vec<_>>()
 }
 
 pub fn test0() {
-    let mut mask = get_index(2, 0, 32);
-    println!("{mask:#?}");
+    let mut _mask = get_index(2, 0, 32);
+    println!("{_mask:#?}");
 }
 pub fn test1() {
-    let mut mask = get_index(2, 1, 32);
+    let mut _mask = get_index(2, 1, 32);
 
-    println!("{mask:#?}");
+    println!("{_mask:#?}");
 }
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct UV(pub Simd<f32, 32>, pub Simd<f32, 32>);
 
-fn copy_lane(s: &f32x32, d: &mut f32x32, src: usize, dst: usize) {
+fn _copy_lane(s: &f32x32, d: &mut f32x32, src: usize, dst: usize) {
     d[dst] = s[src];
 }
 pub enum CloneResult {
@@ -169,7 +167,7 @@ pub struct Modelx32 {
 }
 
 impl Modelx32 {
-    pub fn new(renderer: &App) -> Modelx32 {
+    pub fn new(_renderer: &App) -> Modelx32 {
         let textures: Vec<Texture> = (0..32).map(|_| Texture::new_empty()).collect();
         let textures: [Texture; 32] = textures
             .try_into()

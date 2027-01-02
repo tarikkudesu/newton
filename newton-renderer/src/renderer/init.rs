@@ -1,22 +1,17 @@
-use std::collections::HashMap;
-use std::ops::{Add, Index};
+use std::ops::{Add};
 
 use crate::renderer::camera::Camera;
 use crate::renderer::models::*;
-use SIMD_GameDeve_Math_Lib::Vec3f32x32;
-use SIMD_GameDeve_Math_Lib::math::scalar::vec::Vec3;
+use simd_gamedeve_math_lib::Vec3f32x32;
 use bytemuck::cast_slice;
 use log::{error, warn};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use sdl3::keyboard::{Keycode, Scancode};
-use sdl3::sys::mouse::SDL_CaptureMouse;
-use sdl3::sys::video::SDL_WINDOW_MOUSE_CAPTURE;
 use sdl3::video::Window;
 use sdl3::{EventPump, VideoSubsystem};
 use sdl3::{event::Event, sys::video::SDL_WINDOW_RESIZABLE};
 use std::simd::prelude::*;
 use std::sync::Arc;
-use wgpu::FrontFace::Ccw;
 use wgpu::{
     BindGroup, Buffer, CurrentSurfaceTexture, InstanceDescriptor, SurfaceColorSpace,
     SurfaceTargetUnsafe, TextureView,
@@ -31,8 +26,8 @@ pub struct App<'a> {
     pub pipline: wgpu::RenderPipeline,
     pub wireframe_pipline: wgpu::RenderPipeline,
     
-    vs_module: Arc<wgpu::ShaderModule>,
-    fs_module: Arc<wgpu::ShaderModule>,
+    _vs_module: Arc<wgpu::ShaderModule>,
+    _fs_module: Arc<wgpu::ShaderModule>,
     pub default_vs_shader: String,
     pub default_fs_shader: String,
     current_frame: Option<TextureView>,
@@ -45,7 +40,7 @@ pub struct App<'a> {
     wireframe_cam_bind_group: BindGroup,
     
     cam_buffer: Buffer,
-    sampler: wgpu::Sampler,
+    _sampler: wgpu::Sampler,
     depth_texture: wgpu::Texture,
     depth_view: TextureView,
     msaa_texture: wgpu::Texture,
@@ -403,8 +398,8 @@ struct Out{
             wireframe_pipline,
             default_vs_shader: vs_shader.into(),
             default_fs_shader: fs_shader.into(),
-            fs_module: fs_module.clone(),
-            vs_module: vs_module.clone(),
+            _fs_module: fs_module.clone(),
+            _vs_module: vs_module.clone(),
             current_frame: None,
             render_pass: None,
             render_command_encoder: None,
@@ -412,7 +407,7 @@ struct Out{
             cam,
             cam_bind_group,
             cam_buffer,
-            sampler,
+            _sampler: sampler,
             depth_texture,
             depth_view,
             msaa_texture,
@@ -642,7 +637,7 @@ pub fn init<'a>() -> (sdl3::Sdl, VideoSubsystem, App<'a>, EventPump) {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // test0();
     // test1();
-    let (sdl_context, video, mut app, mut event_pump) = init();
+    let (_sdl_context, _video, mut app, mut event_pump) = init();
 
     let mut batches: Vec<Modelx32> = vec![Modelx32::new(&app)];
     let mut src = batches[0].load_one_model(&app, "./models/rubiks_cube.glb");

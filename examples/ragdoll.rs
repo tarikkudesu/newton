@@ -3,7 +3,7 @@ use std::simd::f32x32;
 
 use newton_physics::{
     apply_impulse_to_rigid_body_3d, create_box_rigid_body_3d, create_joint_3d, create_plane_rigid_body_3d, create_sphere_rigid_body_3d, destroy_world, get_frame_time, get_rigid_body_3d, init_world,
-    rigid_body_3d_dimensions, rigid_body_3d_position, rigid_body_3d_rotation, set_world_gravity, set_world_time, start_world, world_loop, RigidBody3D,
+    rigid_body_3d_position, rigid_body_3d_rotation, set_world_gravity, set_world_time, start_world, world_loop, RigidBody3D,
     RigidBodyType3D::{Dynamic, Static},
     World,
 };
@@ -57,7 +57,7 @@ fn set_body_mesh_transform(models: &mut Models, mesh: u8, body: &RigidBody3D, sc
 
 fn main() {
     let mut world: World = init_world();
-    let (sdl, video, mut app, mut events) = init();
+    let (_sdl, _video, mut app, mut events) = init();
     app.render_start();
     start_world(&mut world);
     set_world_gravity(&mut world, Vec3::new(0.0, -9.81, 0.0));
@@ -137,7 +137,7 @@ fn main() {
         }
         let len = boxes.last_mut().expect("expected at least one model").len();
         match boxes.last_mut().expect("expected at least one model").clone_model(len - 1, &mut app) {
-            InModel(index) => {}
+            InModel(_index) => {}
             InNewModel(model) => {
                 boxes.push(model);
             }
@@ -190,7 +190,7 @@ fn main() {
         let frame_time = get_frame_time(&mut world);
         if fps_counter >= 15 {
             fps /= 15.0;
-            app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
+            let _ = app.window.set_title(&format!("ft_newton: fps({})", fps as i32));
             fps = 0.0;
             fps_counter = 0;
         }
@@ -226,7 +226,7 @@ fn main() {
                 let model = spheres.last_mut().unwrap();
 
                 match model.clone_model(model.len() - 1, &mut app) {
-                    InModel(index) => {}
+                    InModel(_index) => {}
                     InNewModel(model) => {
                         spheres.push(model);
                     }

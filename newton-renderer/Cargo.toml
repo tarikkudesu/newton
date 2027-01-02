@@ -10,7 +10,7 @@ wgpu = "31.0.1"
 env_logger = "0.11" 
 raw-window-handle = "0.6"
 log = "0.4"
-SIMD_GameDeve_Math_Lib = { path = "../LibGameDevMath" }
+simd_gamedeve_math_lib = { path = "../LibGameDevMath" }
 easy-gltf = "1.1.5"
 bytemuck = "1.25.2"
 rand = "0.10.5"

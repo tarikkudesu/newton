@@ -2,7 +2,7 @@
 
 pub mod renderer;
 
-pub use SIMD_GameDeve_Math_Lib::*;
+pub use simd_gamedeve_math_lib::*;
 pub use renderer::init::App as Renderer;
 pub use renderer::init::init;
 pub use renderer::init::run;

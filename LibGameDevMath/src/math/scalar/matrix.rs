@@ -3,7 +3,6 @@ use crate::math::scalar::vec::Vec3;
 use std::ops::Index;
 use std::simd::prelude::*;
 use std::{
-    ops::{Add, Div, Mul, Sub},
     simd::StdFloat,
 };
 #[derive(Debug, Clone, Copy, PartialEq)]

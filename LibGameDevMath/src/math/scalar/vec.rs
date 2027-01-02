@@ -1,8 +1,8 @@
 use core::simd::prelude::*;
 use std::{
     ops::{Add, Div, Index, Mul, Sub},
-    process::Output,
-    simd::{SimdElement, StdFloat},
+    
+    simd::{ StdFloat},
 };
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -82,7 +82,7 @@ impl Vec3<f32x32> {
         d[dst] = s[src];
     }
 
-    fn copy_lane_vec3(s: &Self, d: &mut Self, src: usize, dst: usize) {
+    fn _copy_lane_vec3(s: &Self, d: &mut Self, src: usize, dst: usize) {
         Self::copy_lane(s.x(), d.x_mut(), src, dst);
         Self::copy_lane(s.y(), d.y_mut(), src, dst);
         Self::copy_lane(s.z(), d.z_mut(), src, dst);
