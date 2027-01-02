@@ -200,6 +200,8 @@ fn main() {
 
     let mut wireframe_lock = false;
     let mut is_wireframe = false;
+    let mut n_lock = false;
+    let mut gravity_on = true;
     app.render_end();
     let mut fps_sum = 0.0f64;
     let mut fps = String::from("--");
@@ -226,6 +228,15 @@ fn main() {
             }
         } else {
             wireframe_lock = false;
+        }
+        if keys.is_scancode_pressed(Scancode::N) {
+            if !n_lock {
+                gravity_on = !gravity_on;
+                gravity = gravity_on as u8 as f32 * 9.80665 ;
+                n_lock = true;
+            }
+        } else {
+            n_lock = false;
         }
         app.render_start();
 
