@@ -148,7 +148,7 @@ fn main() {
     let projectile_interval = 2.0_f32;
     let projectile_size = 10.0;
     let projectile_origin = Vec3::new(0.0, 5.0, -60.0);
-    let projectile_target = Vec3::new(5.0, 5.0, 60.0);
+    let projectile_target = Vec3::new(0.0, 5.0, 60.0);
     let projectile_direction = (projectile_target - projectile_origin).normalize();
     let mut projectile_timer = 0.0_f32;
     let up = Vec3f32x32::new(f32x32::splat(0.0), f32x32::splat(1.0), f32x32::splat(0.0));

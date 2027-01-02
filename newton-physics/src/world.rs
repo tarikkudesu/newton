@@ -324,28 +324,27 @@ pub fn destroy_joint_3d(world: &mut World, index: usize) -> bool {
 }
 
 fn integrate_forces(world: &mut World, dt: f32) {
-    world.world_objects.par_iter_mut().for_each(|body| {
-        if body.inverse_mass == 0.0 { return; }
+    for body in &mut world.world_objects {
+        if body.inverse_mass == 0.0 { continue; }
         body.velocity += (world.gravity + body.accumulated_force * body.inverse_mass) * dt;
         body.angular_velocity += body.world_inverse_inertia() * body.accumulated_torque * dt;
-        body.angular_velocity = body.angular_velocity * (-0.5 * dt).exp();
-    });
+    }
 }
 
 fn integrate_transforms(world: &mut World, dt: f32) {
-    world.world_objects.par_iter_mut().for_each(|body| {
-        if body.inverse_mass == 0.0 { return; }
+    for body in &mut world.world_objects {
+        if body.inverse_mass == 0.0 { continue; }
         let center_of_mass = body.world_center_of_mass() + body.velocity * dt;
         body.transform.rotation = (Quat::from_scaled_axis(body.angular_velocity * dt) * body.transform.rotation).normalize();
         body.transform.position = center_of_mass - body.transform.rotation * body.local_center_of_mass();
-    });
+    }
 }
 
 fn clear_forces(world: &mut World) {
-    world.world_objects.par_iter_mut().for_each(|body| {
+    for body in &mut world.world_objects {
         body.accumulated_force = Vec3::ZERO;
         body.accumulated_torque = Vec3::ZERO;
-    });
+    }
 }
 
 fn world_fixed_update(world: &mut World, dt: f32) {
