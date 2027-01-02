@@ -324,9 +324,10 @@ fn main() {
         if settings_changed || fps_updated {
             let status = if paused { "PAUSED" } else { "Newton" };
             let angle = launch_angle.to_degrees();
+            let object_count = 2 + wood_ids.len() + pig_ids.len() + bird_ids.len();
             let title = format!(
-                "{status} | {fps} FPS | Q/E Time {time_scale:.2}x | F/G Gravity {gravity:.2} m/s² | \
-                 ←/→ Speed {bird_speed:.1} m/s | ↓/↑ Angle {angle:.1}° | P Pause | R Reset | Space Fire"
+                "{status} | {fps} FPS | {object_count} Objects | Time {time_scale:.2}x | Gravity {gravity:.2} m/s² | \
+                 ←/→ Speed {bird_speed:.1} m/s | ↓/↑ Angle {angle:.1}° | P Pause | R Reset | Space Fire | M wireframe | N Gravity on/off"
             );
             app.window
                 .set_title(&title)
