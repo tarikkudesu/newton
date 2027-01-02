@@ -60,7 +60,6 @@ impl Texture {
         app: &App,
     ) {
         self.texture_colors = Arc::new(colors.into());
-        println!("w: {w}, h: {h}");
         self.w = w;
         self.h = h;
         self.format = colors_format;
@@ -110,12 +109,10 @@ pub fn get_index(step: usize, offset: usize, n: usize) -> Vec<usize> {
 
 pub fn test0() {
     let mut _mask = get_index(2, 0, 32);
-    println!("{_mask:#?}");
 }
 pub fn test1() {
     let mut _mask = get_index(2, 1, 32);
 
-    println!("{_mask:#?}");
 }
 
 #[repr(C)]
@@ -451,16 +448,8 @@ impl Modelx32 {
         // Prefer an existing empty slot.
         if let Some(dst) = (0..32).find(|&i| !self.filled_models[i]) {
             self.copy_slot_in_place(src, dst, app);
-            eprintln!(
-                "cloned slot {} -> slot {} (filled: {:?})",
-                src, dst, self.filled_models
-            );
-
             return CloneResult::InModel(dst as u8);
         }
-
-        // All 32 slots full → new Modelx32 with clone at slot 0.
-        eprintln!("cloned slot {} -> NEW Modelx32 slot 0", src);
 
         CloneResult::InNewModel(Self::copy_slot_from(self, src, app))
     }
@@ -473,14 +462,12 @@ impl Modelx32 {
             let last_lane = 32 * (((i + 1) * 32) < model.index_count[model_index]) as usize
                 + (model.index_count[model_index] - (i * 32)) as usize
                     * !(((i + 1) * 32) < model.index_count[model_index]) as usize;
-            // println!("{last_lane}, len(): {}", model.index_count[model_index]);
             for simd_index in 0..last_lane {
                 let vertex_index =
                     *model.indecies[model_index][i as usize].index(simd_index) as usize;
                 let chunk_idx = vertex_index / 32;
                 let lane_idx = vertex_index % 32;
 
-                // println!("{i}");
                 let vertex = simplemath::Vec3::new(
                     *model.vertices[model_index][chunk_idx].x().index(lane_idx),
                     *model.vertices[model_index][chunk_idx].y().index(lane_idx),
@@ -609,12 +596,7 @@ impl Modelx32 {
         let scenes = easy_gltf::load(path).expect("Failed to load glTF");
         {
             let scene = &scenes[0];
-            println!(
-                "Cameras: #{}  Lights: #{}  Models: #{}",
-                scene.cameras.len(),
-                scene.lights.len(),
-                scene.models.len(),
-            );
+
             let mut vertices = Vec::with_capacity((scene.models[0].vertices().len() + 31) / 32);
             let mut tex_coords = Vec::with_capacity((scene.models[0].vertices().len() + 31) / 32);
             let vertex_arr: Vec<_> = (scene.models[0]
@@ -624,11 +606,7 @@ impl Modelx32 {
             .collect();
 
             for i in 0..(vertex_arr.len() / 32) {
-                println!(
-                    "{i}, len: {}, len / 32: {}",
-                    vertex_arr.len(),
-                    vertex_arr.len() / 32
-                );
+
                 let v_arr = &vertex_arr.as_slice()[(i * 32)..((i + 1) * 32)];
                 let v_arr: &[f32] = cast_slice(v_arr);
                 let c0 = f32x32::from_slice(&v_arr[0..32]);
@@ -688,10 +666,7 @@ impl Modelx32 {
                 vertices.push(Vec3f32x32::new(x, y, z));
             }
             if vertex_arr.len() % 32 != 0 {
-                println!(
-                    "done: left: {}",
-                    vertex_arr.len() - ((vertex_arr.len() / 32) * 32),
-                );
+
                 let mut x =
                     Vec::with_capacity(vertex_arr.len() - ((vertex_arr.len() / 32) * 32) + 1);
                 let mut y =

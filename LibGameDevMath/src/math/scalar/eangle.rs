@@ -146,7 +146,6 @@ mod tests {
         for angle in yaw_angles {
             eangle.set_y(angle);
             set_y_check(&mut check, angle);
-            eprintln!("{angle:?}");
             assert_eq!(eangle.get_y(), check.get_y());
         }
     }

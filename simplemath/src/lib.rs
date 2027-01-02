@@ -26,11 +26,7 @@ impl Vec3 {
         self.x * rhs.x + self.y * rhs.y + self.z * rhs.z
     }
     pub fn cross(self, rhs: Vec3) -> Vec3 {
-        Vec3::new(
-            self.y * rhs.z - self.z * rhs.y,
-            self.z * rhs.x - self.x * rhs.z,
-            self.x * rhs.y - self.y * rhs.x,
-        )
+        Vec3::new(self.y * rhs.z - self.z * rhs.y, self.z * rhs.x - self.x * rhs.z, self.x * rhs.y - self.y * rhs.x)
     }
     pub fn length_squared(self) -> f32 {
         self.dot(self)
@@ -62,11 +58,7 @@ impl Vec3 {
         Vec3::new(self.x.max(rhs.x), self.y.max(rhs.y), self.z.max(rhs.z))
     }
     pub fn clamp(self, min: Vec3, max: Vec3) -> Vec3 {
-        Vec3::new(
-            self.x.clamp(min.x, max.x),
-            self.y.clamp(min.y, max.y),
-            self.z.clamp(min.z, max.z),
-        )
+        Vec3::new(self.x.clamp(min.x, max.x), self.y.clamp(min.y, max.y), self.z.clamp(min.z, max.z))
     }
     pub fn min_element(self) -> f32 {
         self.x.min(self.y).min(self.z)
@@ -148,12 +140,7 @@ pub struct Quat {
 }
 
 impl Quat {
-    pub const IDENTITY: Quat = Quat {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-        w: 1.0,
-    };
+    pub const IDENTITY: Quat = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
 
     pub fn from_scaled_axis(v: Vec3) -> Quat {
         let angle = v.length();
@@ -193,6 +180,24 @@ impl Quat {
             w: self.w,
         }
     }
+    pub fn quat_to_euler(&self) -> [f32; 3] {
+        let q = self;
+        let r00 = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+        let r10 = 2.0 * (q.x * q.y + q.w * q.z);
+        let r20 = 2.0 * (q.x * q.z - q.w * q.y);
+        let cos_y = r00.hypot(r10);
+        let y = (-r20).atan2(cos_y);
+        let (x, z) = if cos_y > 1e-6 {
+            let r21 = 2.0 * (q.y * q.z + q.w * q.x);
+            let r22 = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+            (r21.atan2(r22), r10.atan2(r00))
+        } else {
+            let r11 = 1.0 - 2.0 * (q.x * q.x + q.z * q.z);
+            let r12 = 2.0 * (q.y * q.z - q.w * q.x);
+            ((-r12).atan2(r11), 0.0)
+        };
+        [x, y, z]
+    }
 }
 
 impl Mul<Quat> for Quat {
@@ -209,8 +214,9 @@ impl Mul<Quat> for Quat {
 impl Mul<Vec3> for Quat {
     type Output = Vec3;
     fn mul(self, rhs: Vec3) -> Vec3 {
-        let u = Vec3::new(self.x, self.y, self.z);
-        rhs * (self.w * self.w - u.dot(u)) + u * (2.0 * u.dot(rhs)) + u.cross(rhs) * (2.0 * self.w)
+        let v = Quat { w: 0.0, x: rhs.x, y: rhs.y, z: rhs.z };
+        let res = (self * v) * self.inverse();
+        Vec3::new(res.x, res.y, res.z)
     }
 }
 

@@ -49,7 +49,7 @@ fn set_body_mesh_transform(models: &mut Models, mesh: u8, body: &RigidBody3D, sc
 
 fn main() {
     let mut world = init_world();
-    let (sdl, video, mut app, mut events) = init();
+    let (_sdl, _video, mut app, mut events) = init();
     app.render_start();
     app.set_clear_color((0.1, 0.2, 0.6, 1.0));
     start_world(&mut world);
@@ -117,10 +117,10 @@ fn main() {
 
         flash -= frame_time;
         if (after - before).length() > 1e-5 {
-            flash = 1.0;
+            flash = 0.3;
             first_gap.get_or_insert(gap);
         }
-        app.window.set_title(&format!("gap: {:+.4} | gap at first contact: {:?}", gap, first_gap));
+        let _ = app.window.set_title(&format!("gap: {:+.4} | gap at first contact: {:?}", gap, first_gap));
 
         let relative_mouse = events.relative_mouse_state();
         let cam_speed = f32x32::splat(frame_time * 30.0);

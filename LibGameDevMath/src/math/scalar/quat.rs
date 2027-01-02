@@ -162,10 +162,6 @@ mod tests {
 
         let vec = &Vec3::new(f32x32::splat(1.0), f32x32::splat(0.0), f32x32::splat(0.0));
 
-        eprintln!(
-            "q1: {q_y:?},\n q2: {q_x:?},\n q3: {q3:?},\n rotating vec with q3 {:?}",
-            q3.rotate(vec)
-        );
 
         assert_eq!(
             q_y * *vec,
